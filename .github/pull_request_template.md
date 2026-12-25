@@ -15,6 +15,14 @@
 ## Contrato PostgreSQL (obligatorio para combinar mundos)
 - [ ] Se mantienen intactas las 4 tablas base (`worlds`, `world_state`, `npcs`, `npc_events`) para no romper Cloud SQL / BigQuery.
 
+## Compatibilidad y pruebas
+- [ ] La aldea sigue arrancando y los aldeanos, controles y datos existentes funcionan.
+- [ ] He añadido o actualizado pruebas que demuestran el comportamiento nuevo o corregido.
+- [ ] He revisado la CI sin eliminar ni debilitar pruebas de funcionalidades existentes.
+- [ ] La ficha explica los cambios que puedan afectar a otras propuestas.
+
+Describe qué has probado y las limitaciones conocidas:
+
 ## Cómo probar tu mejora en 30 segundos
 ```bash
 docker compose up --build

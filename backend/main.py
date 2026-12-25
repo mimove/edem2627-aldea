@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import random
+import re
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -34,9 +35,9 @@ WORLD_CONFIG_PATH = Path(os.environ.get("WORLD_CONFIG", str(ROOT / "world.json")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 TICK_SECONDS = float(os.environ.get("TICK_SECONDS", "0.14"))
 
-# Native pixel-art tile grid: 40 x 23 tiles @ 16px (640 x 368)
-MAP_TW = 40.0
-MAP_TH = 23.0
+# Native pixel-art tile grid: 80 x 46 tiles @ 16px (1280 x 736)
+MAP_TW = 80.0
+MAP_TH = 46.0
 
 ACTION_EMOJI = {
     "chop": "🪓",
@@ -81,6 +82,8 @@ TILE_NODES: dict[str, tuple[float, float]] = {
     "workshop": (24.8, 14.8),  # Forge, Watermill & Lanterns (SE, riverbank)
     "bridge":   (29.5, 10.6),  # Wooden bridge crossing the eastern river
     "quarry":   (33.8, 8.8),   # Granite & crystal quarry (far NE across river)
+    "east_village": (52.0, 10.6),
+    "south_village": (19.5, 32.0),
 }
 
 NODES: dict[str, tuple[float, float]] = {
@@ -95,13 +98,15 @@ NEIGHBORS: dict[str, list[str]] = {
     "forest":   ["house1"],
     "farm":     ["west", "windmill"],
     "windmill": ["farm"],
-    "market":   ["hub"],
+    "market":   ["hub", "south_village"],
     "tower":    ["hub"],
     "east":     ["hub", "house2", "workshop", "bridge"],
     "house2":   ["east"],
     "workshop": ["east"],
     "bridge":   ["east", "quarry"],
-    "quarry":   ["bridge"],
+    "quarry":   ["bridge", "east_village"],
+    "east_village": ["quarry"],
+    "south_village": ["market"],
 }
 
 # Exact work-station spots (in tile coords) so villagers stand right next to trees, rocks, crops, tables, scaffolds!
@@ -166,6 +171,15 @@ BUILDINGS: list[dict[str, Any]] = [
     {"id": "windmill", "name": "Molino de Viento",   "wood": 26, "stone": 20, "bonus": "Cosecha de comida ×2"},
     {"id": "workshop", "name": "Forja y Molino Agua","wood": 30, "stone": 24, "bonus": "Faroles nocturnos y +tala/cantera"},
     {"id": "tower",    "name": "Torre Cloud IoT",    "wood": 36, "stone": 30, "bonus": "Antena de señales y +XP global"},
+    {"id": "farm_2", "base": "farm", "name": "Huerto mejorado", "wood": 42, "stone": 30, "bonus": "+3 comida por cosecha"},
+    {"id": "market_2", "base": "market", "name": "Mercado mejorado", "wood": 48, "stone": 38, "bonus": "+10 monedas por venta"},
+    {"id": "workshop_2", "base": "workshop", "name": "Forja mejorada", "wood": 56, "stone": 45, "bonus": "+2 madera y piedra por trabajo"},
+    {"id": "east_village", "name": "Aldea del Este", "wood": 64, "stone": 50, "bonus": "+2 madera por trabajo"},
+    {"id": "south_village", "name": "Aldea del Sur", "wood": 72, "stone": 58, "bonus": "+2 comida por cosecha"},
+    {"id": "east_bakery", "base": "east_village", "site": [60, 9], "name": "Panadería del Este", "wood": 78, "stone": 62, "bonus": "+2 comida por cosecha"},
+    {"id": "south_farm", "base": "south_village", "site": [26, 32], "name": "Granja del Sur", "wood": 84, "stone": 68, "bonus": "+3 comida por cosecha"},
+    {"id": "east_market", "base": "east_village", "site": [51, 15], "name": "Mercado del Este", "wood": 90, "stone": 74, "bonus": "+8 monedas por venta"},
+    {"id": "south_workshop", "base": "south_village", "site": [12, 31], "name": "Taller del Sur", "wood": 96, "stone": 80, "bonus": "+2 piedra por trabajo"},
 ]
 
 SKILL_FOR_ACTION = {
@@ -186,6 +200,11 @@ WORK_DURATION_TICKS = {
     "trade": 18,
     "chat": 18,
 }
+
+MOOD_LOW = 35
+MEAL_FOOD_COST = 4
+RATION_FOOD_COST = 2
+WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "build": 14}
 
 DEFAULT_SPRITES = ["woman", "hunter", "villager3", "noble", "villager1", "princess", "monk", "villager4"]
 
@@ -319,7 +338,7 @@ class WorldStore:
 
     def _slot_pos(self, node: str, slot: int) -> tuple[float, float]:
         bx, by = NODES[node]
-        offsets = [(-0.016, -0.008), (0.016, -0.008), (-0.012, 0.018), (0.012, 0.018)]
+        offsets = [(-0.008, -0.004), (0.008, -0.004), (-0.006, 0.009), (0.006, 0.009)]
         ox, oy = offsets[slot % len(offsets)]
         return (bx + ox, by + oy)
 
@@ -331,10 +350,22 @@ class WorldStore:
             return (tx / MAP_TW, ty / MAP_TH, facing)
         if act == "build":
             target_id = n.get("pending_target") or n["node"]
-            btx, bty = TILE_NODES.get(target_id, TILE_NODES["hub"])
+            target = self._next_building() or {}
+            btx, bty = target.get("site", TILE_NODES.get(target.get("base", target_id), TILE_NODES["hub"]))
             offsets = [(-1.3, 0.4, 3), (1.3, 0.4, 2), (-0.7, 1.1, 1), (0.7, 1.1, 1)]
             ox, oy, facing = offsets[slot % 4]
             return ((btx + ox) / MAP_TW, (bty + oy) / MAP_TH, facing)
+        if act == "chat" and n["node"] in ("east_village", "south_village"):
+            tx, ty = TILE_NODES[n["node"]]
+            return ((tx + (slot % 2 - 0.5)) / MAP_TW, (ty + 0.5) / MAP_TH, 0)
+        local_stations = {
+            ("farm", "south_village"): (27.0, 32.0),
+            ("trade", "east_village"): (51.0, 15.0),
+            ("mine", "south_village"): (12.0, 30.0),
+        }
+        if (act, n["node"]) in local_stations:
+            tx, ty = local_stations[(act, n["node"])]
+            return ((tx + (slot % 2 - 0.5)) / MAP_TW, (ty + 0.4) / MAP_TH, 0)
         if act in WORK_STATIONS:
             idx = n.get("station_idx", slot) % len(WORK_STATIONS[act])
             tx, ty, facing = WORK_STATIONS[act][idx]
@@ -401,7 +432,7 @@ class WorldStore:
                     self.resources = {k: int(v) for k, v in sig["resources"].items()}
                 if isinstance(sig.get("unlocked_buildings"), list):
                     valid_ids = {b["id"] for b in BUILDINGS}
-                    self.unlocked_buildings = [b for b in sig["unlocked_buildings"] if b in valid_ids]
+                    self.unlocked_buildings = [b for b in sig["unlocked_buildings"] if isinstance(b, str) and (b in valid_ids or re.fullmatch(r"(?:farm|market|workshop|east_village|south_village)_(?:[2-9]|[1-9][0-9]+)", b))]
                 if isinstance(sig.get("weather"), str):
                     self.weather = sig["weather"]
 
@@ -418,6 +449,22 @@ class WorldStore:
                     n["hunger"], n["energy"], n["mood"], n["credits"], n["x"], n["y"], n["current_action"],
                 ),
             )
+
+        saved_npcs = self.conn.execute(
+            "SELECT npc_id, hunger, energy, mood, credits FROM npcs WHERE world_id = %s",
+            (self.world_id,),
+        ).fetchall()
+        progress = (self.external_signal or {}).get("npc_progress", {})
+        for saved in saved_npcs:
+            npc = self.npcs.get(saved["npc_id"])
+            if not npc:
+                continue
+            for key in ("hunger", "energy", "mood", "credits"):
+                npc[key] = saved[key]
+            saved_progress = progress.get(npc["npc_id"], {})
+            for key in ("skills", "skill_xp", "level"):
+                if key in saved_progress:
+                    npc[key] = saved_progress[key]
 
         evs = self.conn.execute(
             """
@@ -505,6 +552,10 @@ class WorldStore:
             sig["unlocked_buildings"] = self.unlocked_buildings
             sig["hour"] = round(self.hour, 2)
             sig["weather"] = self.weather
+            sig["npc_progress"] = {
+                npc_id: {key: n[key] for key in ("skills", "skill_xp", "level")}
+                for npc_id, n in self.npcs.items()
+            }
             self.external_signal = sig
             self.conn.execute(
                 """
@@ -533,7 +584,21 @@ class WorldStore:
         for b in BUILDINGS:
             if b["id"] not in self.unlocked_buildings:
                 return b
-        return None
+        # Upgrade the least developed settlement or building next.
+        bases = ("east_village", "south_village", "farm", "market", "workshop")
+        levels = {base: max([1] + [int(item[len(base) + 1:]) for item in self.unlocked_buildings
+                                    if re.fullmatch(re.escape(base) + r"_[0-9]+", item)]) for base in bases}
+        base = min(bases, key=lambda item: levels[item])
+        level = levels[base] + 1
+        completed = sum(value - 1 for value in levels.values())
+        names = {"farm": "Huerto", "market": "Mercado", "workshop": "Forja",
+                 "east_village": "Aldea del Este", "south_village": "Aldea del Sur"}
+        bonuses = {"farm": "+3 comida por cosecha", "market": "+10 monedas por venta",
+                   "workshop": "+2 madera y piedra por trabajo", "east_village": "+2 madera por trabajo",
+                   "south_village": "+2 comida por cosecha"}
+        return {"id": f"{base}_{level}", "base": base, "level": level,
+                "name": f"{names[base]} nivel {level}", "wood": min(100000, 75 + completed * 10),
+                "stone": min(100000, 60 + completed * 8), "bonus": bonuses[base]}
 
     def _gain_xp(self, n: dict[str, Any], action: str) -> None:
         skill = SKILL_FOR_ACTION.get(action)
@@ -583,17 +648,24 @@ class WorldStore:
             self._set_task(n, "sleep", dest, lbl)
             return
 
+        # Unhappy villagers take a social break before returning to work.
+        if n["mood"] < MOOD_LOW:
+            self._set_task(n, "chat", "hub", "Desanimado → a charlar 💬")
+            return
+
         # Priority 2: cooperative Age of Empires construction when resources ready!
         nxt = self._next_building()
         if nxt and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
-            dest = nxt["id"] if nxt["id"] in NODES else "hub"
+            dest = nxt.get("base", nxt["id"])
+            dest = dest if dest in NODES else "hub"
             self._set_task(n, "build", dest, f"Construir {nxt['name']}", target_id=nxt["id"])
             return
 
         # Priority 3: smart gathering weighted by village needs + villager specialty
         w_chop = 1.6 + (2.6 if nxt and self.resources["wood"] < nxt["wood"] else 0.0)
         w_mine = 1.3 + (2.7 if nxt and self.resources["stone"] < nxt["stone"] else 0.0)
-        w_farm = (2.4 if self.resources["food"] < 15 else 1.2) if "farm" in self.unlocked_buildings else 0.0
+        food_target = max(40, len(self.npcs) * 20)
+        w_farm = (2.4 if self.resources["food"] < 15 else 1.2) if "farm" in self.unlocked_buildings and self.resources["food"] < food_target else 0.0
         w_trade = 1.5 if "market" in self.unlocked_buildings else 0.0
         w_chat = (1.6 if self.weather == "festival" else 0.85) if not is_night else 0.2
 
@@ -612,10 +684,10 @@ class WorldStore:
 
         dest_map = {
             "chop": "forest",
-            "mine": "quarry",
-            "farm": "farm",
-            "trade": "market",
-            "chat": random.choice(["hub", "well"] if "well" in self.unlocked_buildings else ["hub"]),
+            "mine": random.choice(["quarry"] + (["south_village"] if "south_workshop" in self.unlocked_buildings else [])),
+            "farm": random.choice(["farm"] + (["south_village"] if "south_farm" in self.unlocked_buildings else [])),
+            "trade": random.choice(["market"] + (["east_village"] if "east_market" in self.unlocked_buildings else [])),
+            "chat": random.choice(["hub"] + (["well"] if "well" in self.unlocked_buildings else []) + [v for v in ("east_village", "south_village") if v in self.unlocked_buildings]),
         }
         label_map = {
             "chop": "Hacia el bosque 🪵",
@@ -624,7 +696,12 @@ class WorldStore:
             "trade": "Hacia el mercado 🪙",
             "chat": "Hacia la plaza 💬",
         }
-        self._set_task(n, act, dest_map[act], label_map[act])
+        dest = dest_map[act]
+        if dest == "south_village":
+            label_map[act] = "Hacia la aldea del Sur 🌾"
+        elif dest == "east_village":
+            label_map[act] = "Hacia la aldea del Este 🏘️"
+        self._set_task(n, act, dest, label_map[act])
 
     def _begin_work(self, n: dict[str, Any]) -> None:
         act = n["pending_action"]
@@ -646,6 +723,8 @@ class WorldStore:
         n["working"] = True
         n["current_action"] = act
         dur = max(8, int(WORK_DURATION_TICKS.get(act, 20) / max(1.0, self.speed * 0.45)))
+        if act in WORK_MOOD_COST and n["mood"] < MOOD_LOW:
+            dur = int(dur * 1.5)
         n["work_ticks_total"] = dur
         n["work_ticks_left"] = dur
         n["action_progress"] = 0.02
@@ -683,10 +762,13 @@ class WorldStore:
         n["action_progress"] = 0.0
         n["current_action"] = "idle"
 
-        workshop_bonus = 1 if "workshop" in self.unlocked_buildings else 0
+        workshop_bonus = (1 if "workshop" in self.unlocked_buildings else 0) + 2 * sum(bool(re.fullmatch(r"workshop_[0-9]+", b)) for b in self.unlocked_buildings)
+
+        if act in ("chop", "mine", "farm"):
+            n["mood"] = clamp(n["mood"] - WORK_MOOD_COST[act])
 
         if act == "chop":
-            gain = 2 + n["skills"].get("tala", 1) + workshop_bonus
+            gain = 2 + n["skills"].get("tala", 1) + workshop_bonus + (2 * sum(bool(re.fullmatch(r"east_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings))
             self.resources["wood"] += gain
             n["energy"] = clamp(n["energy"] - 7)
             n["task_label"] = f"Taló +{gain} madera"
@@ -697,19 +779,20 @@ class WorldStore:
             self._persist_event(n["npc_id"], "chop", "bosque", value=gain, message=f"{n['name']} taló +{gain} madera")
 
         elif act == "mine":
-            gain = 2 + n["skills"].get("canteria", 1) + workshop_bonus
+            gain = 2 + n["skills"].get("canteria", 1) + workshop_bonus + (2 if "south_workshop" in self.unlocked_buildings else 0)
             self.resources["stone"] += gain
             n["energy"] = clamp(n["energy"] - 8)
             n["task_label"] = f"Picó +{gain} piedra"
             n["reward_text"] = f"+{gain} 🪨"
             n["reward_ticks"] = 20
             self._gain_xp(n, "mine")
-            self._persist_event(n["npc_id"], "mine", "cantera", value=gain, message=f"{n['name']} extrajo +{gain} piedra")
+            location = "aldea_sur" if n["node"] == "south_village" else "cantera"
+            self._persist_event(n["npc_id"], "mine", location, value=gain, message=f"{n['name']} extrajo +{gain} piedra" + (" en la aldea del Sur" if location == "aldea_sur" else ""))
 
         elif act == "farm":
             mult = 2 if "windmill" in self.unlocked_buildings else 1
             rain_bonus = 2 if self.weather == "rain" else 0
-            gain = (2 + n["skills"].get("agricultura", 1)) * mult + rain_bonus
+            gain = (2 + n["skills"].get("agricultura", 1)) * mult + rain_bonus + (3 * sum(bool(re.fullmatch(r"farm_[0-9]+", b)) for b in self.unlocked_buildings)) + (2 * sum(bool(re.fullmatch(r"south_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings)) + (2 if "east_bakery" in self.unlocked_buildings else 0) + (3 if "south_farm" in self.unlocked_buildings else 0)
             self.resources["food"] += gain
             self.crop_stage = 0.22
             n["energy"] = clamp(n["energy"] - 5)
@@ -726,6 +809,7 @@ class WorldStore:
                 self.resources["stone"] -= nxt["stone"]
                 self.unlocked_buildings.append(nxt["id"])
                 self.build_progress.pop(nxt["id"], None)
+                n["mood"] = clamp(n["mood"] - WORK_MOOD_COST["build"])
                 for villager in self.npcs.values():
                     villager["mood"] = clamp(villager["mood"] + 12)
                 n["celebrate_ticks"] = 26
@@ -744,14 +828,15 @@ class WorldStore:
 
         elif act == "eat":
             if self.resources["food"] > 0:
-                self.resources["food"] = max(0, self.resources["food"] - 2)
+                food_used = min(MEAL_FOOD_COST, self.resources["food"])
+                self.resources["food"] -= food_used
                 n["hunger"] = clamp(n["hunger"] - 68)
                 n["energy"] = clamp(n["energy"] + 10)
                 n["mood"] = clamp(n["mood"] + 10)
                 n["task_label"] = "Recargó fuerzas"
                 n["reward_text"] = "🍙 ¡Delicioso!"
                 n["reward_ticks"] = 18
-                self._persist_event(n["npc_id"], "eat", "casa", value=-2, message=f"{n['name']} comió pan recién horneado")
+                self._persist_event(n["npc_id"], "eat", "casa", value=-food_used, message=f"{n['name']} comió pan recién horneado (-{food_used} comida)")
 
         elif act == "sleep":
             bonus = 75 if n["node"] == "house2" else 65
@@ -763,18 +848,19 @@ class WorldStore:
             self._persist_event(n["npc_id"], "sleep", n["node"], value=bonus, message=f"{n['name']} descansó en {n['node']}")
 
         elif act == "trade":
-            gain = random.randint(10, 20) + n["skills"].get("comercio", 1) * 3
+            gain = random.randint(10, 20) + n["skills"].get("comercio", 1) * 3 + (10 * sum(bool(re.fullmatch(r"market_[0-9]+", b)) for b in self.unlocked_buildings)) + (8 if "east_market" in self.unlocked_buildings else 0)
             n["credits"] += gain
             n["mood"] = clamp(n["mood"] + 6)
             n["reward_text"] = f"+{gain} 🪙"
             n["reward_ticks"] = 20
             n["task_label"] = f"Vendió por +{gain} 🪙"
             self._gain_xp(n, "trade")
-            self._persist_event(n["npc_id"], "trade", "mercado", value=gain, message=f"{n['name']} comerció (+{gain} monedas)")
+            location = "aldea_este" if n["node"] == "east_village" else "mercado"
+            self._persist_event(n["npc_id"], "trade", location, value=gain, message=f"{n['name']} comerció (+{gain} monedas)" + (" en la aldea del Este" if location == "aldea_este" else ""))
 
         elif act == "chat":
             well_bonus = 4 if "well" in self.unlocked_buildings else 0
-            n["mood"] = clamp(n["mood"] + 9 + well_bonus)
+            n["mood"] = clamp(n["mood"] + 22 + well_bonus)
             n["task_label"] = "Charla animada"
             self._persist_event(n["npc_id"], "chat", "plaza", value=1, message=f"{n['name']}: \"{n['speech'] or '¡Buen día!'}\"")
 
@@ -837,7 +923,7 @@ class WorldStore:
                     dy = ty - n["y"]
                     dist = (dx * dx + dy * dy) ** 0.5
                     speed_mult = 1.45 if n["boost_ticks"] > 0 else (0.50 if n["slow"] else 1.0)
-                    step_len = 0.0092 * self.speed * speed_mult
+                    step_len = 0.0046 * self.speed * speed_mult
                     if abs(dx) > abs(dy):
                         n["facing"] = 2 if dx < 0 else 3
                     else:
@@ -893,6 +979,9 @@ class WorldStore:
                 raise HTTPException(status_code=404, detail="NPC not found")
 
             if cmd == "feed":
+                if self.resources["food"] < RATION_FOOD_COST:
+                    raise HTTPException(status_code=409, detail="No hay comida suficiente para una ración")
+                self.resources["food"] -= RATION_FOOD_COST
                 n["hunger"] = clamp(n["hunger"] - 55)
                 n["mood"] = clamp(n["mood"] + 12)
                 n["celebrate_ticks"] = 16
@@ -902,7 +991,7 @@ class WorldStore:
                 n["reward_ticks"] = 22
                 n["speech"] = "¡Gracias por la comida!"
                 n["speech_ticks"] = 22
-                self._persist_event(n["npc_id"], "gift", n["node"], value=55, message=f"🍙 Diste una ración caliente a {n['name']}")
+                self._persist_event(n["npc_id"], "gift", n["node"], value=55, message=f"🍙 Diste una ración a {n['name']} (-{RATION_FOOD_COST} comida)")
 
             elif cmd == "boost":
                 n["energy"] = clamp(n["energy"] + 50)
@@ -924,12 +1013,14 @@ class WorldStore:
                     "farm": ("farm" if "farm" in self.unlocked_buildings else "forest", "Orden: cosechar 🌾"),
                     "trade": ("market" if "market" in self.unlocked_buildings else "hub", "Orden: comerciar 🪙"),
                     "sleep": ("house2" if "house2" in self.unlocked_buildings and n["slot"] % 2 == 1 else "house1", "Orden: ir a descansar 💤"),
+                    "chat": ("hub", "Orden: ir a charlar 💬"),
                 }
                 if task == "build":
                     nxt = self._next_building()
                     if nxt:
                         if self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
-                            self._set_task(n, "build", nxt["id"] if nxt["id"] in NODES else "hub", f"Orden: construir {nxt['name']}", target_id=nxt["id"])
+                            dest = nxt.get("base", nxt["id"])
+                            self._set_task(n, "build", dest if dest in NODES else "hub", f"Orden: construir {nxt['name']}", target_id=nxt["id"])
                             n["speech"] = f"¡Voy a construir {nxt['name']}!"
                         else:
                             need_wood = self.resources["wood"] < nxt["wood"]
