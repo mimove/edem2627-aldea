@@ -1,46 +1,157 @@
-# Práctica 2 · Dos aldeas conectadas — diseño pendiente
-
-> **Estado:** propuesta para desarrollar después de la práctica 1. La versión actual no permite que un aldeano viaje entre procesos u ordenadores. Las dos zonas Este y Sur del juego actual están en el mismo proceso y la misma base de datos: no demuestran comunicación entre máquinas. No se puede completar todavía esta práctica con el código actual.
+# Práctica 2 · Aldeas conectadas mediante VirtualBox
 
 ## Objetivo
 
-Desplegar una segunda instancia en una VM Linux de VirtualBox y conectar las dos aldeas por red. El alumno creará y configurará la VM, instalará Docker y Compose, arrancará su propia aplicación y observará qué sucede al interrumpir y recuperar la conexión. Esta práctica trata de máquinas, redes, servicios y consistencia; no hay combate.
+Conecta la aldea del ordenador con otra aldea independiente en una VM Ubuntu. Cada una tiene su aplicación, su identificador y su PostgreSQL. Envía aldeanos desde la interfaz, consulta sus estados y observa qué ocurre si se interrumpe la red. Después se pueden añadir más aldeas configurando sus direcciones en cada participante.
 
 ```text
-Ordenador anfitrión                              VM VirtualBox
-Aldea A: FastAPI + PostgreSQL  <-- red local -->  Aldea B: FastAPI + PostgreSQL
-Datos y eventos de A                            Datos y eventos de B
+Ordenador: aldea-a + PostgreSQL  <-- red puente -->  VM: aldea-b + PostgreSQL
+                    HTTP entre aplicaciones; cada PostgreSQL es local
 ```
 
-Cada instancia tiene su propio identificador (`world_id`), su base de datos y su partida. Un nombre visible no basta para identificar a un aldeano: debe acompañarse de su aldea de origen y un identificador estable. Los visitantes deben distinguirse visualmente por su origen en ambos mapas.
+Necesitas haber completado la [práctica local](01-aldea-postgresql.md), VirtualBox y una imagen Ubuntu Server compatible con la arquitectura de tu ordenador. Para esta práctica usa una red de laboratorio de confianza: la aplicación web y los viajes usan HTTP sin cifrado. No abras estos servicios a Internet; la conexión a Compute Engine se abordará por separado.
 
-## Experiencia que se quiere construir
+## 1. Crear la VM y comprobar la red
 
-1. El alumno arranca la aldea A en su ordenador y la aldea B en la VM. Configura identificadores distintos, dirección del otro servicio y conectividad entre ambos.
-2. Solicita un viaje desde A a B. El aldeano desaparece de A y aparece como visitante en B con su identidad y origen visibles. El regreso hace el recorrido inverso.
-3. Se registra cada transición en las bases de datos para poder consultarla manualmente y explicar qué servicio la guardó. No se accede directamente a la base de datos de la otra máquina.
-4. El alumno interrumpe la red entre ambas instancias y comprueba el estado del visitante. Si está fuera de casa, queda atrapado en su aldea anfitriona mientras no pueda regresar. Una desconexión no debe borrar inmediatamente ni duplicar al aldeano.
-5. Si permanece fuera demasiado tiempo, el visitante puede desaparecer de la aldea anfitriona según una regla explícita. Debe quedar registrado qué pasó. La máquina de origen no debe crear otra copia activa hasta que el protocolo resuelva el estado. Al reconectar, se concilian los estados y se evita cualquier duplicado.
+1. Crea una VM Ubuntu Server en VirtualBox e instala el sistema siguiendo el asistente. Anota el usuario y la contraseña que elijas.
+2. Conecta el portátil al **router Wi-Fi del laboratorio/clase** (la red de la universidad aísla los clientes y no permite alcanzar las VM; tampoco sirve `NAT`, porque las aldeas de otros equipos y el anfitrión necesitan acceder directamente a la IP de la VM en la red local). En la configuración de red de la VM en VirtualBox, elige **Adaptador puente** (`Bridged Adapter`) y selecciona la interfaz Wi-Fi activa del ordenador. Consulta la [documentación de red de VirtualBox](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/networkingdetails.html).
+3. Inicia Ubuntu y entra en su consola. Comprueba el nombre de la interfaz (`enp0s3`, `enp0s8`, `enp0s1`…), su dirección IPv4 y la puerta de enlace del router:
 
-## Aspectos de diseño que hay que implementar y probar
+   ```bash
+   ip -br addr
+   ip route
+   ```
 
-- Identidad estable formada por origen e identificador del aldeano; no depender del nombre ni de un identificador local que pueda repetirse.
-- Estados de viaje persistentes, con identificador de operación: por ejemplo, solicitado, aceptado, visitante, retorno pendiente y finalizado. Transiciones repetidas deben ser idempotentes.
-- El receptor solo incorpora un visitante después de validar la operación; la salida y la aceptación necesitan confirmación y recuperación ante fallos. Un timeout de red no demuestra por sí solo si la otra máquina recibió la petición.
-- El tiempo máximo fuera de casa, el estado «desaparecido» y su recuperación deben estar definidos antes de implementar. Una caída de red no permite garantizar a la vez disponibilidad inmediata y una única copia activa sin coordinación; el comportamiento ante esa incertidumbre debe ser visible para el alumno.
-- Configurar URLs de los pares, autenticación apropiada para el laboratorio, límites de tiempo y reintentos. Mantener PostgreSQL privado de cada instancia; no publicar su puerto a redes externas para hacer viajar aldeanos.
-- Persistir identidad, estados y eventos con migraciones compatibles con el contrato de las cuatro tablas. No guardar secretos en el repositorio.
-- No confundir la IP de la VM con `localhost`: `localhost` dentro de la VM se refiere a la VM. Documentar la red elegida en VirtualBox y comprobar conectividad en ambos sentidos antes de iniciar el viaje. NAT simple, adaptador puente y red solo-anfitrión tienen comportamientos distintos.
+4. Comprueba la IP del ordenador anfitrión en su configuración de red (`ipconfig getifaddr en0` en macOS, `ipconfig` en Windows, `ip -br addr` en Linux). Debe ser **distinta** de la IP de la VM.
 
-## Comprobaciones de aceptación propuestas
+### Fijar IP estática en la VM para evitar conflictos y cortes por DHCP en Wi-Fi
 
-- Viaje y regreso entre procesos independientes; identidad y origen permanecen iguales.
-- Reinicio de cualquiera de los servicios durante un viaje; recuperación sin duplicar el aldeano.
-- Cortar el enlace antes de enviar, después de aceptar y durante el regreso; mostrar estados distintos y reconciliar al reconectar.
-- Repetir una misma solicitud y sus reintentos; solo se aplica una vez.
-- Probar el tiempo máximo fuera de casa sin esperar demasiado mediante un reloj o configuración de pruebas. Confirmar el evento de desaparición y su resolución.
-- Consultar manualmente las tablas y eventos en **cada** PostgreSQL y explicar por qué sus datos no son idénticos.
+En modo **Adaptador puente sobre Wi-Fi**, VirtualBox envía el tráfico con la dirección MAC física del portátil. Por eso muchos routers asignan a la VM **la misma IP del portátil** o pisan/cortan la IP cada vez que se renueva la concesión DHCP (~60 minutos):
 
-## Al terminar la práctica
+1. **Si al arrancar la VM recibió la misma IP que tu portátil (o no tiene IP):** asígnale desde la consola de VirtualBox una IP libre acordada en clase (`192.168.1.XXX`, cambiando `enp0s8` si tu interfaz se llama distinto y `192.168.1.1` si la puerta de enlace del router es otra) para poder entrar por SSH:
+   ```bash
+   sudo ip addr replace 192.168.1.XXX/24 dev enp0s8
+   sudo ip route replace default via 192.168.1.1 dev enp0s8
+   ```
+   *(No te quedes solo con `ip addr`: es temporal y caduca al renovar DHCP).*
+2. **Entra por SSH desde la terminal de tu portátil** (donde funciona copiar y pegar):
+   ```bash
+   ssh TU_USUARIO@192.168.1.XXX
+   ```
+   *(Si SSH avisa de conflicto previo en `known_hosts`, limpia esa IP en tu portátil con `ssh-keygen -R 192.168.1.XXX`).*
+3. **Deja la IP fija de forma permanente con Netplan (`dhcp4: false`):** pega esta única línea dentro de la sesión SSH de la VM (sustituyendo `192.168.1.XXX` por la IP asignada a tu VM y `192.168.1.1` por la puerta de enlace del router):
+   ```bash
+   VM_IP="192.168.1.XXX"; GW="192.168.1.1"; IFACE=$(ip -br link | awk '$1 ~ /^en/ {print $1; exit}'); printf 'network:\n  version: 2\n  ethernets:\n    %s:\n      dhcp4: false\n      addresses: [%s/24]\n      routes:\n        - to: default\n          via: %s\n      nameservers:\n        addresses: [1.1.1.1, 8.8.8.8]\n' "$IFACE" "$VM_IP" "$GW" | sudo tee /etc/netplan/99-edem-static.yaml && sudo chmod 600 /etc/netplan/99-edem-static.yaml && sudo netplan apply && ip -br addr show "$IFACE"
+   ```
 
-Comprueba que entiendes el recorrido entre las dos máquinas, qué ocurre durante el corte de red y qué datos guarda cada PostgreSQL. **No habrá que entregar capturas ni documentos.** El enunciado definitivo y los comandos de despliegue se escribirán una vez implementado y probado el protocolo.
+Desde la VM prueba `ping -c 3 IP_DEL_ORDENADOR`; desde el ordenador prueba `ping -c 3 IP_DE_LA_VM`. `localhost` en la VM apunta siempre a la propia VM, no al ordenador.
+
+## 2. Preparar Ubuntu
+
+En la VM instala Git, Python 3 y Docker Engine con el complemento Compose. Sigue las instrucciones oficiales de [Docker Engine para Ubuntu](https://docs.docker.com/engine/install/ubuntu/). Comprueba:
+
+```bash
+git --version
+python3 --version
+docker --version
+docker compose version
+sudo docker info
+```
+
+Si el usuario no tiene acceso al daemon de Docker, utiliza `sudo docker compose` en los comandos de la VM. El grupo `docker` concede acceso equivalente a administrador; no lo habilites sin entender esa consecuencia.
+
+Clona el repositorio en la VM y genera una aldea diferente a la del ordenador:
+
+```bash
+git clone https://github.com/mimove/edem2627-aldea.git
+cd edem2627-aldea
+python3 tools/create_world.py --world-id aldea-b --name "Aldea de la VM" --seed clase-vm --output world-local.json
+```
+
+El identificador debe ser único entre las aldeas conectadas. Al usar otra semilla (`--seed`), la aldea de la VM tendrá un **mapa procedural, bioma, trazado de ríos y habitantes distintos** a los de tu ordenador. `world-local.json` conserva el mapa generado, los nombres y la semilla. No lo sustituyas para una base de datos ya existente: identidad y configuración deben permanecer coherentes.
+
+## 3. Configurar los destinos
+
+Los ejemplos suponen `aldea-a` en el ordenador y `aldea-b` en la VM. Sustituye las IP por las comprobadas en tu red. Genera una credencial de laboratorio en el ordenador:
+
+```bash
+python3 -c 'import secrets; print(secrets.token_hex(32))'
+```
+
+Copia el valor generado en el `.env` **de las dos máquinas**. En el ordenador, edita el `.env` de la primera práctica:
+
+```dotenv
+WORLD_FILE=./world-local.json
+TRAVEL_TOKEN=PEGA_AQUI_LA_CREDENCIAL_GENERADA
+TRAVEL_PEERS={"aldea-b":"http://IP_DE_LA_VM:8000"}
+```
+
+En la VM, crea el archivo `.env` dentro de `edem2627-aldea`:
+
+```dotenv
+WORLD_FILE=./world-local.json
+TRAVEL_TOKEN=PEGA_AQUI_LA_MISMA_CREDENCIAL
+TRAVEL_PEERS={"aldea-a":"http://IP_DEL_ORDENADOR:8000"}
+```
+
+No incluyas espacios en las IP ni subas `.env` al repositorio. La credencial autentica las peticiones entre aplicaciones, pero HTTP no cifra el tráfico. El puerto PostgreSQL 5432 se publica solo en `127.0.0.1` de cada máquina; no hace falta conectar a la base de la otra aldea.
+
+Para añadir una tercera aldea, añade su identificador y URL al objeto `TRAVEL_PEERS` **de cada participante**, y configura en la nueva aldea las otras dos. Todos usan la misma credencial del laboratorio y cada `world_id` es distinto. Ejemplo de dos destinos:
+
+```dotenv
+TRAVEL_PEERS={"aldea-b":"http://IP_B:8000","aldea-c":"http://IP_C:8000"}
+```
+
+Esta configuración es para la red de confianza de clase. Una aldea en una red externa necesitará conectividad y protección del transporte antes de usarla.
+
+## 4. Iniciar y viajar
+
+En **cada máquina**, dentro de su copia del repositorio:
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=40 app
+```
+
+Si ya tenías la aldea local en marcha, `up` recrea la aplicación con la nueva configuración y conserva el volumen de PostgreSQL. Abre `http://localhost:8000` desde el ordenador y `http://IP_DE_LA_VM:8000` para ver la VM. Espera a que ambas muestren **POSTGRES**.
+
+Desde la VM comprueba la API del ordenador, sustituyendo su IP:
+
+```bash
+curl http://IP_DEL_ORDENADOR:8000/api/state
+```
+
+Desde el ordenador comprueba `curl http://IP_DE_LA_VM:8000/api/state`. Los campos `world.world_id` y el mapa procedural de cada ventana deben ser distintos. Selecciona un aldeano en la primera aldea, elige el destino junto al **Portal de Mundos** y pulsa **🌀 Viajar**. Verás su rayo de salida en el arco rúnico y su aparición junto al portal de la segunda aldea conservando su `origin_world_id`, su identificador original y una chapa de visitante, además de entregar un regalo de bienvenida a la aldea anfitriona. Mientras trabaja en otro mundo gana experiencia extra; selecciónalo allí para enviarlo a una tercera aldea configurada o pulsar **🏠 Casa** (o el botón rápido de la tarjeta superior) para devolverlo a su hogar.
+
+## 5. Consultar cada PostgreSQL
+
+Ejecuta estos comandos por separado en la terminal de **cada máquina**, dentro de su repositorio:
+
+```bash
+docker compose exec db psql -U edem -d edem_world
+```
+
+En `psql`:
+
+```sql
+SELECT origin_world_id, origin_npc_id, status, destination, operation_id, unreachable_since
+FROM travel_presence ORDER BY origin_world_id, origin_npc_id;
+
+SELECT operation_id, operation ->> 'source' AS origen,
+       operation ->> 'destination' AS destino, accepted_at
+FROM travel_receipts ORDER BY accepted_at DESC;
+
+SELECT action, payload_json, created_at FROM npc_events
+WHERE action IN ('travel_depart', 'travel_arrive') ORDER BY created_at DESC LIMIT 20;
+```
+
+`active` significa presente; `outgoing` significa que la salida está guardada y espera confirmación; `away` significa que esa instancia confirmó su salida. Una fila `away` refleja el último destino conocido por esa instancia, no necesariamente la ubicación actual tras viajes posteriores. El receptor guarda un recibo por operación; repetirla no añade otra copia. `npcs` conserva registros históricos, por lo que la presencia actual se consulta en `travel_presence` o en la interfaz. Sal de `psql` con `\q`.
+
+## 6. Interrumpir y recuperar la conexión
+
+Con un visitante fuera de casa, interrumpe temporalmente la conectividad entre las dos aplicaciones. Al pedir un viaje hacia un destino inaccesible, el emisor guarda la operación como `outgoing`, retira el aldeano de la simulación y la reintenta. No supone que una petición haya fallado solo porque no recibió respuesta.
+
+Si la aldea de origen de un visitante permanece inaccesible, el visitante se muestra sin conexión. Tras 300 segundos de desconexión continua, deja de simularse en el anfitrión y su regreso queda pendiente. Al recuperar la red se reintenta y vuelve al origen. Para una prueba corta, configura `TRAVEL_STRANDED_SECONDS=15` en el `.env` del anfitrión y recrea su aplicación con `docker compose up -d --no-deps app`. El reloj de desconexión se guarda en PostgreSQL. Durante una partición no se crea una copia nueva en origen: la disponibilidad inmediata y una única copia activa no pueden garantizarse simultáneamente sin coordinación.
+
+Al terminar, explica qué registró cada base y por qué las filas no son idénticas. **No hay que entregar capturas ni documentos.** No ejecutes `docker compose down -v` salvo que quieras eliminar deliberadamente la partida de esa máquina.

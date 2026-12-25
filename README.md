@@ -2,16 +2,27 @@
 
 Bienvenidos al mundo virtual autónomo del **Máster en Big Data & Cloud de EDEM**.
 
-Este repositorio contiene una aldea **pixel-art 2D en tiempo real** (**FastAPI + Server-Sent Events + PostgreSQL 17 + Docker Compose**) donde **4 habitantes autónomos** talan árboles, cruzan el puente para picar mineral, cultivan, hornean pan, descansan de noche, comercian, levantan edificios y dos aldeas adicionales, mejoran el huerto, el mercado y la forja y persisten cada acción en PostgreSQL.
+Este repositorio contiene una aldea **pixel-art 2D en tiempo real** (**FastAPI + Server-Sent Events + PostgreSQL 17 + Docker Compose**) donde **4 habitantes autónomos** talan bosques, cruzan puentes para picar mineral, cultivan, pescan en la laguna, hornean pan, comercian, descansan de noche, levantan edificios, monumentos y dos aldeas satélite, evolucionan por **5 Eras históricas**, desbloquean **títulos de maestría y mascotas**, viajan a otras aldeas por el **Portal de Mundos** y persisten cada acción en PostgreSQL.
+
+No existe un *boilerplate* recortado aparte: **toda la clase parte de esta aldea completa** y cualquier mejora voluntaria se construye encima sin romper lo que ya funciona.
 
 ---
 
 ## Prácticas E2E
 
-1. **[Aldea local y PostgreSQL](docs/01-aldea-postgresql.md):** despliega la aplicación y consulta sus datos manualmente con `psql` o DBeaver.
-2. **[Aldeas conectadas mediante una VM](docs/02-aldeas-conectadas.md):** diseño del siguiente ejercicio; el viaje entre máquinas todavía no está implementado.
+1. **[Aldea local y PostgreSQL](docs/01-aldea-postgresql.md):** genera tu propio mundo procedural por semilla, despliega los contenedores y consulta sus datos manualmente con `psql` o DBeaver.
+2. **[Aldeas conectadas mediante una VM](docs/02-aldeas-conectadas.md):** despliega una segunda aldea con distinto mapa en VirtualBox y envía habitantes entre mundos a través del Portal.
 
 Después podrás proponer mejoras y otros usos con ayuda de IA siguiendo el flujo colaborativo de este repositorio.
+
+---
+
+## ✨ Qué incluye la aldea de serie
+
+- **Mundos procedurales únicos por semilla (`tools/create_world.py`):** cada semilla genera de forma determinista un bioma distinto (*Valle Esmeralda*, *Cerezos en Flor*, *Otoño Dorado*, *Pradera Soleada*, *Manantial Alpino*), cauce de río serpenteante con cascada y lagos, puentes, red orgánica de caminos, distritos desplazados o especulares, bosques y habitantes con nombres, oficios y paletas propios.
+- **Portal de Mundos y viajes inter-aldea tolerantes a fallos:** los aldeanos cruzan a otras máquinas mediante un arco rúnico con vórtice y rayo de teletransporte, conservan su identidad de origen (`origin_world_id`, `origin_npc_id`), lucen insignia de visitante, entregan un regalo cultural al llegar (`+5🪵 +5🪨 +5🌾`), ganan `+45% XP` trabajando en otro mundo y traen `+25🪙` de recuerdo al volver a casa (`🏠 Casa`). El protocolo usa recibos idempotentes en PostgreSQL (`travel_presence`, `travel_receipts`) y retorno diferido ante cortes de red.
+- **Crecimiento por 5 Eras, pesca, rangos RPG y mascotas:** la aldea avanza desde *Era I · Asentamiento Inicial* hasta *Era V · Metrópoli Legendaria*, desbloqueando el *Embarcadero y Pesca*, la *Torre IoT*, el *Santuario Torii*, las aldeas del Este y del Sur, la *Gran Maravilla Solar* (+50% XP global) y mejoras infinitas de edificios. Los aldeanos suben 6 habilidades y ascienden de *Aprendiz* a *Oficial*, *Maestro*, *Gran Maestro* y *👑 Leyenda*, adoptando mascotas fieles (`dog`, `cat`, `axolotl`, `slime`) a partir de nivel 25.
+- **Minimapa en vivo, cámara de seguimiento e inspector SQL:** minimapa clicable (`🗺️`), cámara suave `🎯 Seguir` sobre cualquier habitante, webhook abierto `POST /api/stimulus` y panel `🗄️ SQL` conectado en directo a PostgreSQL.
 
 ---
 
@@ -20,11 +31,13 @@ Después podrás proponer mejoras y otros usos con ayuda de IA siguiendo el fluj
 1. **Clona y arranca** la aldea completa en tu portátil. Es el punto de partida común.
 2. Explora cómo funciona y consulta sus datos en PostgreSQL. **Las prácticas no requieren entregas.**
 3. Si quieres, experimenta y desarrolla mejoras con o sin ayuda de IA. Mantén funcionando lo que ya hay.
-4. Si quieres compartir una mejora, crea un fork y abre una PR contra `main`. El profesor revisará e integrará las propuestas compatibles. Una CI verde es necesaria, pero no sustituye la revisión ni garantiza que no existan errores.
+4. Si quieres compartir una mejora, crea un fork y abre una PR contra `main`. El profesor revisará e integrará las propuestas compatibles para combinar lo mejor de cada mundo. Una CI verde es necesaria, pero no sustituye la revisión ni garantiza que no existan errores.
 
 ---
 
-## 🚀 Arranque rápido (1 comando)
+## 🚀 Arranque rápido
+
+Para generar tu propio mapa procedural con semilla e identificador único, sigue la [práctica 1](docs/01-aldea-postgresql.md). Para probar directamente la aldea clásica incluida en el repositorio:
 
 ```bash
 docker compose up --build
@@ -33,43 +46,42 @@ docker compose up --build
 Abre en tu navegador: **`http://localhost:8000`**
 
 - Usa **`1× / 2× / 4× / 8×`** arriba a la derecha para acelerar la construcción y el ciclo día/noche.
-- Haz clic en cualquier aldeano para ver su **retrato RPG, habilidades y darle órdenes o comida**.
+- Haz clic en cualquier aldeano (o pulsa **`🎯 Seguir`**) para ver su **rango RPG, mascota, habilidades, enviarlo por el Portal o darle raciones y tareas**.
+- Haz clic en el **minimapa (`🗺️`)** o arrastra el lienzo para desplazarte y hacer zoom sobre cualquier distrito.
 - Pulsa **`☀ / 🌧 / 🌸 / 📦`** para disparar estímulos climáticos o drops de suministros.
-- Pulsa **`🗄️ SQL`** para abrir el **inspector PostgreSQL en vivo** y ver las tablas mientras ocurre la partida.
+- Pulsa **`🗄️ SQL`** para abrir el **inspector PostgreSQL en vivo** y contrastar tus consultas manuales.
 
 ---
 
 ## 💡 Ideas para dejar a la clase con la boca abierta en tu PR
 
-Puedes tocar tanto `frontend/` como `backend/` o `world.json` (¡hay más de 75 sprites y tiles CC0 ya incluidos en `frontend/assets/`!):
+Puedes ampliar `frontend/`, `backend/` o añadir scripts externos (¡hay más de 75 sprites y tiles CC0 listos en `frontend/assets/`!):
 
-- **Nuevas profesiones y edificios:** pesca con barca en el lago (`assets/tiles/water.png` + `food_fish.png`), panadería, taberna, herrería mejorada o puerto fluvial.
-- **Eventos del mundo y clima:** nevadas de invierno, tormentas eléctricas (`assets/fx/thunder.png`), mercader ambulante que visita la plaza cada 3 días, cosechas doradas o festivales nocturnos con fuegos artificiales.
-- **Vida e inteligencia de los aldeanos:** amistades entre personajes, mascotas que siguen a un aldeano (`dog.png`, `cat.png`), inventario propio, turnos de guardia nocturna o diálogos con personalidad según su rol.
-- **Integración Data & IoT (`/api/stimulus` + `/api/sql`):** conectar clima real de Valencia vía script externo a `POST /api/stimulus`, añadir nuevas pestañas analíticas SQL (`WINDOW FUNCTIONS`, producción por hora, eficiencia por aldeano) en el panel **`🗄️ SQL`**.
-- **Sonido y cámara:** melodía ambiental chiptune en Web Audio API, modo seguimiento de cámara a un aldeano seleccionado o minimapa.
+- **Nuevos oficios, interiores y comercio:** panadería o taberna visitable, caravanas o barcos mercantes que intercambien recursos automáticamente entre aldeas conectadas (`TRAVEL_PEERS`), o especialización económica según el bioma de cada mundo.
+- **Eventos dinámicos y estaciones:** nevadas de invierno, tormentas eléctricas con rayos en el mapa, cosechas doradas, monstruos amistosos del bosque o misiones cooperativas cuando haya visitantes de otra aldea trabajando en el valle.
+- **Vida social de los aldeanos:** amistades y conversaciones cruzadas entre residentes y visitantes de otras máquinas, turnos de guardia nocturna con antorchas, inventarios personales o crónicas del viaje al volver a su aldea natal.
+- **Integración Data, Cloud & IoT (`/api/stimulus` + `/api/sql`):** conectar la meteorología real de Valencia o métricas de sistema vía script externo a `POST /api/stimulus`, o añadir nuevas pestañas analíticas SQL (`WINDOW FUNCTIONS`, ranking entre mundos visitantes, producción por hora) en el panel **`🗄️ SQL`**.
+- **Audio y experiencia visual:** banda sonora ambiental chiptune en Web Audio API que cambie entre día, noche, lluvia y festival, o modo foto / timelapse de crecimiento de la aldea.
 
 ---
 
 ## 🛡️ Reglas para contribuir sin romper la aldea
 
-El workflow automático de GitHub Actions (`.github/workflows/validate-pr.yml`) validará tu PR al subirla:
+El workflow automático de GitHub Actions ([`.github/workflows/validate-pr.yml`](./.github/workflows/validate-pr.yml)) validará cada PR al subirla:
 
 1. **Respeta el contrato común de 4 tablas en [`init.sql`](./init.sql):**
    - `worlds`, `world_state`, `npcs` y `npc_events` deben seguir existiendo con sus columnas base (este contrato nos servirá después en **Cloud SQL**, **BigQuery** y **Pub/Sub**).
-   - Puedes guardar cualquier estado nuevo en `world_state.external_signal` (`JSONB`), en `npc_events.payload_json` (`JSONB`) o añadiendo tablas auxiliares `CREATE TABLE IF NOT EXISTS ...`.
+   - Puedes guardar cualquier estado nuevo en `world_state.external_signal` (`JSONB`), en `npc_events.payload_json` (`JSONB`) o añadiendo tablas auxiliares `CREATE TABLE IF NOT EXISTS ...` (como hacen `travel_presence` y `travel_receipts`).
 2. **Describe tu propuesta y cómo probarla en la PR.** Si te resulta útil, puedes usar la ficha opcional [`propuestas/_plantilla.md`](./propuestas/_plantilla.md).
-
 3. **Sin secretos ni claves privadas** y usando solo assets libres/CC0 o código propio.
 
-La CI ejecuta pruebas de simulación, persistencia real en PostgreSQL, sintaxis y una prueba de navegador con interacción, SSE y panel SQL. Añade pruebas que cubran tu cambio y ejecuta localmente, tras instalar las dependencias:
+La CI ejecuta pruebas de generación procedural, simulación, protocolo de viajes, persistencia real en PostgreSQL, sintaxis Python/JS y una prueba real de navegador con Chromium, SSE y panel SQL. Añade pruebas que cubran tu cambio y ejecuta localmente, tras instalar las dependencias:
 
 ```bash
 python -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
-La prueba de PostgreSQL necesita `DATABASE_URL`; sin esa variable se omite localmente. La CI proporciona una base aislada y ejecuta también la prueba de navegador. Cambios en pruebas, contratos o flujos de CI requieren especial atención del profesor: una PR no debe debilitar las comprobaciones para ponerse en verde. Ninguna batería puede detectar todos los fallos; prueba también tu propuesta manualmente.
-
+La prueba de PostgreSQL necesita `DATABASE_URL`; sin esa variable se omite localmente. La CI proporciona una base aislada y ejecuta también `tests/browser_smoke.py`. Cambios en pruebas, contratos o flujos de CI requieren especial atención del profesor: una PR no debe debilitar las comprobaciones para ponerse en verde.
 
 ---
 

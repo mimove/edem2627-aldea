@@ -1,6 +1,12 @@
 (() => {
   const canvas = document.getElementById('worldCanvas');
   const ctx = canvas.getContext('2d');
+  const miniCanvas = document.getElementById('minimapCanvas');
+  const mctx = miniCanvas ? miniCanvas.getContext('2d') : null;
+
+  const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
 
   // Native 16-bit pixel-art world: 80 x 46 tiles @ 16px = 1280 x 736
   const TILE = 16;
@@ -15,7 +21,6 @@
   const bctx = buf.getContext('2d');
   bctx.imageSmoothingEnabled = false;
 
-  // Cached static terrain layer (rebuilt only when unlocked buildings change)
   const terrainBuf = document.createElement('canvas');
   terrainBuf.width = VW;
   terrainBuf.height = VH;
@@ -23,7 +28,6 @@
   tctx.imageSmoothingEnabled = false;
   let terrainKey = '';
 
-  // Dynamic night lightmap canvas (punches warm light pools out of night darkness!)
   const lightBuf = document.createElement('canvas');
   lightBuf.width = VW;
   lightBuf.height = VH;
@@ -54,6 +58,8 @@
     ripples: loadImg('/static/assets/anim/ripples.png'),
     plant: loadImg('/static/assets/anim/plant.png'),
     flagBlue: loadImg('/static/assets/anim/flag_blue.png'),
+    flagRed: loadImg('/static/assets/anim/flag_red.png'),
+    flagYellow: loadImg('/static/assets/anim/flag_yellow.png'),
 
     // Tools & items
     axeHand: loadImg('/static/assets/items/axe_hand.png'),
@@ -64,6 +70,7 @@
     foodNoodle: loadImg('/static/assets/items/food_noodle.png'),
     foodMeat: loadImg('/static/assets/items/food_meat.png'),
     foodHoney: loadImg('/static/assets/items/food_honey.png'),
+    foodFish: loadImg('/static/assets/items/food_fish.png'),
     coin: loadImg('/static/assets/items/coin.png'),
     chest: loadImg('/static/assets/items/chest.png'),
 
@@ -78,6 +85,7 @@
     leafPink: loadImg('/static/assets/fx/leaf_pink.png'),
     leaf: loadImg('/static/assets/fx/leaf.png'),
     aura: loadImg('/static/assets/fx/aura.png'),
+    thunder: loadImg('/static/assets/fx/thunder.png'),
 
     // Characters
     shadow: loadImg('/static/assets/chars/shadow.png'),
@@ -103,12 +111,16 @@
   };
 
   const DEFAULT_SPRITE_ORDER = ['woman', 'hunter', 'villager3', 'noble', 'villager1', 'princess', 'monk', 'villager4'];
-  const FOODS = ['foodOnigiri', 'foodNoodle', 'foodMeat', 'foodHoney'];
+  const FOODS = ['foodOnigiri', 'foodNoodle', 'foodMeat', 'foodHoney', 'foodFish'];
   const BUILD_ICONS = {
-    farm: '🌾', well: '🪣', market: '🏪', house2: '🏠', windmill: '⚙️', workshop: '⚒️', tower: '📡', farm_2: '🌾', market_2: '🏪', workshop_2: '⚒️', east_village: '🏘️', south_village: '🏘️',
+    farm: '🌾', well: '🪣', market: '🏪', house2: '🏠', windmill: '⚙️',
+    workshop: '⚒️', tower: '📡', dock: '🎣', torii: '⛩️', wonder: '✨',
+    farm_2: '🌾', market_2: '🏪', workshop_2: '⚒️',
+    east_village: '🏘️', south_village: '🏘️',
+    east_bakery: '🥐', south_farm: '🌻', east_market: '⚖️', south_workshop: '🔨',
   };
 
-  // Synthesized cozy 16-bit Web Audio SFX (muted by default, 0 external audio files)
+  // Synthesized cozy 16-bit Web Audio SFX
   const SFX = (() => {
     let actx = null;
     let enabled = false;
@@ -145,9 +157,13 @@
       chop: () => tone(155 + Math.random() * 25, 0.06, 'square', 0.035),
       mine: () => { tone(880 + Math.random() * 140, 0.05, 'triangle', 0.04); tone(1320, 0.07, 'sine', 0.025, 0.02); },
       hammer: () => tone(240 + Math.random() * 30, 0.055, 'sawtooth', 0.03),
+      splash: () => { tone(420, 0.06, 'sine', 0.04, 0); tone(640, 0.08, 'sine', 0.04, 0.05); },
       coin: () => { tone(987.77, 0.07, 'sine', 0.05, 0); tone(1318.5, 0.14, 'sine', 0.05, 0.06); },
       fanfare: () => {
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.18, 'triangle', 0.065, i * 0.08));
+      },
+      portal: () => {
+        [392, 587.33, 783.99, 1174.66, 1567.98].forEach((f, i) => tone(f, 0.16, 'sine', 0.055, i * 0.055));
       },
       webhook: () => {
         [740, 987.77, 1480].forEach((f, i) => tone(f, 0.12, 'sine', 0.055, i * 0.06));
@@ -155,14 +171,16 @@
     };
   })();
 
-  // Camera zoom & pan state
-  const cam = { zoom: 1.0, panX: 0, panY: 0, dragging: false, dragMoved: false, sx: 0, sy: 0, spx: 0, spy: 0 };
+  const cam = { zoom: 1.0, panX: 0, panY: 0, followNpc: false, dragging: false, dragMoved: false, sx: 0, sy: 0, spx: 0, spy: 0 };
 
   let snapshot = null;
   let selectedNpcId = null;
   let prevUnlocked = null;
   let lastStimTs = null;
+  let seenTransits = new Set();
+  let portalAnimations = [];
   let smoothNpcs = {};
+  let petFollowers = {};
   let particles = [];
   let smokePuffs = [];
   let ringBursts = [];
@@ -171,14 +189,14 @@
   let treeShake = [0, 0, 0, 0];
   let rockShake = [0, 0, 0, 0];
   let sqlOpen = false;
+  let minimapOpen = true;
   let activeSqlTab = 'recent';
   let sqlTimer = null;
 
   let lastW = 0, lastH = 0;
   let lastMs = performance.now();
 
-  // Ambient particles
-  const petals = Array.from({ length: 28 }, () => ({
+  const petals = Array.from({ length: 34 }, () => ({
     x: Math.random() * VW,
     y: Math.random() * VH,
     vx: 7 + Math.random() * 11,
@@ -186,63 +204,39 @@
     frame: Math.floor(Math.random() * 6),
     a: 0.55 + Math.random() * 0.35,
   }));
-  const raindrops = Array.from({ length: 85 }, () => ({
+  const raindrops = Array.from({ length: 95 }, () => ({
     x: Math.random() * VW,
     y: Math.random() * VH,
     speed: 190 + Math.random() * 90,
   }));
-  const rainSplashes = Array.from({ length: 22 }, () => ({
+  const rainSplashes = Array.from({ length: 26 }, () => ({
     x: 24 + Math.random() * (VW - 48),
     y: 24 + Math.random() * (VH - 48),
     t: Math.random() * 3,
   }));
-  const fireflies = Array.from({ length: 22 }, () => ({
+  const fireflies = Array.from({ length: 28 }, () => ({
     x: Math.random() * VW,
     y: Math.random() * VH,
     ph: Math.random() * Math.PI * 2,
     sp: 4 + Math.random() * 7,
   }));
 
-  // Living village animals
+  // Ambient village animals (dynamically anchored around layout districts on first frame)
   const animals = [
-    { key: 'dog', x: 18.2, y: 11.4, tx: 22.0, ty: 10.6, minX: 14, maxX: 27, minY: 9.5, maxY: 12.2, spd: 1.35, timer: 1.5, facing: 1, ph: 0, req: null },
-    { key: 'cat', x: 13.8, y: 6.4, tx: 14.5, ty: 6.8, minX: 10.5, maxX: 16.0, minY: 5.8, maxY: 8.2, spd: 0.75, timer: 3.0, facing: 1, ph: 1, req: null },
-    { key: 'pig', x: 11.6, y: 10.8, tx: 14.2, ty: 10.7, minX: 9.5, maxX: 16.5, minY: 9.8, maxY: 11.6, spd: 0.8, timer: 2.2, facing: 1, ph: 2, req: null },
-    { key: 'frog', x: 26.8, y: 16.5, tx: 26.5, ty: 18.2, minX: 25.8, maxX: 27.2, minY: 15.0, maxY: 19.5, spd: 0.65, timer: 3.5, facing: 1, ph: 0, req: null },
-    { key: 'chickenW', x: 8.2, y: 16.4, tx: 9.4, ty: 17.2, minX: 6.8, maxX: 10.5, minY: 15.4, maxY: 18.5, spd: 0.9, timer: 1.8, facing: 1, ph: 0, req: 'farm' },
-    { key: 'chickenB', x: 9.1, y: 17.4, tx: 7.6, ty: 16.8, minX: 6.8, maxX: 10.5, minY: 15.4, maxY: 18.5, spd: 0.85, timer: 2.4, facing: -1, ph: 1.4, req: 'farm' },
-    { key: 'dog', x: 52.0, y: 12.0, tx: 55, ty: 12.6, minX: 49, maxX: 57, minY: 11.5, maxY: 14.0, spd: 0.9, timer: 2, facing: 1, ph: 1, req: 'east_village' },
-    { key: 'chickenW', x: 21, y: 33.5, tx: 23, ty: 34, minX: 17, maxX: 24, minY: 32, maxY: 35, spd: 0.75, timer: 2, facing: 1, ph: 0, req: 'south_village' },
-    { key: 'cow', x: 4.8, y: 17.4, tx: 6.4, ty: 18.2, minX: 3.0, maxX: 7.4, minY: 16.6, maxY: 19.6, spd: 0.5, timer: 4.0, facing: 1, ph: 0.5, req: 'windmill' },
+    { key: 'dog', anchor: 'hub', ox: 0, oy: 0.6, r: 4.5, x: 19, y: 11, tx: 21, ty: 11, spd: 1.35, timer: 1.5, facing: 1, ph: 0, req: null, inited: false },
+    { key: 'cat', anchor: 'house1', ox: 1.2, oy: 0.2, r: 2.8, x: 13.8, y: 6.4, tx: 14.5, ty: 6.8, spd: 0.75, timer: 3.0, facing: 1, ph: 1, req: null, inited: false },
+    { key: 'pig', anchor: 'west', ox: 0, oy: 0.3, r: 3.2, x: 12, y: 11, tx: 14, ty: 11, spd: 0.8, timer: 2.2, facing: 1, ph: 2, req: null, inited: false },
+    { key: 'frog', anchor: 'dock', ox: 0, oy: -0.6, r: 1.8, x: 26.8, y: 17, tx: 26.5, ty: 18, spd: 0.65, timer: 3.5, facing: 1, ph: 0, req: null, inited: false },
+    { key: 'chickenW', anchor: 'farm', ox: -1.5, oy: 1.2, r: 2.2, x: 9, y: 16, tx: 10, ty: 17, spd: 0.9, timer: 1.8, facing: 1, ph: 0, req: 'farm', inited: false },
+    { key: 'chickenB', anchor: 'farm', ox: 0.8, oy: 1.8, r: 2.2, x: 11, y: 17, tx: 10, ty: 16, spd: 0.85, timer: 2.4, facing: -1, ph: 1.4, req: 'farm', inited: false },
+    { key: 'dog', anchor: 'east_village', ox: 0, oy: 1.2, r: 3.6, x: 52, y: 12, tx: 54, ty: 12, spd: 0.95, timer: 2, facing: 1, ph: 1, req: 'east_village', inited: false },
+    { key: 'chickenW', anchor: 'south_village', ox: 0.5, oy: 1.2, r: 3.2, x: 21, y: 33, tx: 22, ty: 34, spd: 0.78, timer: 2, facing: 1, ph: 0, req: 'south_village', inited: false },
+    { key: 'cow', anchor: 'windmill', ox: -1.2, oy: 2.0, r: 2.5, x: 5, y: 17, tx: 6.4, ty: 18, spd: 0.5, timer: 4.0, facing: 1, ph: 0.5, req: 'windmill', inited: false },
   ];
 
-  // Interactive forest choppable trees (matches backend WORK_STATIONS.chop 0..3)
-  const TARGET_TREES = [
-    { tx: 3.2, ty: 2.8, sx: 48, sy: 288, sw: 48, sh: 48 },   // station 0 (oak)
-    { tx: 6.6, ty: 2.0, sx: 0,  sy: 288, sw: 48, sh: 48 },   // station 1 (cherry blossom)
-    { tx: 1.6, ty: 5.0, sx: 48, sy: 288, sw: 48, sh: 48 },   // station 2 (oak)
-    { tx: 4.8, ty: 7.8, sx: 144, sy: 288, sw: 48, sh: 48 },  // station 3 (golden oak)
-  ];
-
-  // Interactive quarry mineral veins (matches backend WORK_STATIONS.mine 0..3)
-  const TARGET_ROCKS = [
-    { tx: 32.4, ty: 5.8, sx: 112, sy: 224, sw: 32, sh: 32 }, // station 0 (copper/gold vein)
-    { tx: 34.8, ty: 5.6, sx: 112, sy: 256, sw: 32, sh: 32 }, // station 1 (blue crystal vein)
-    { tx: 36.4, ty: 7.8, sx: 112, sy: 224, sw: 32, sh: 32 }, // station 2 (copper/gold vein)
-    { tx: 31.0, ty: 8.2, sx: 112, sy: 256, sw: 32, sh: 32 }, // station 3 (blue crystal vein)
-  ];
-
-  // Street lantern positions (unlocked by 'workshop')
-  const LANTERNS = [
-    { tx: 12.1, ty: 9.4 },
-    { tx: 16.8, ty: 9.0 },
-    { tx: 21.8, ty: 9.0 },
-    { tx: 24.8, ty: 9.4 },
-    { tx: 27.5, ty: 9.4 },
-    { tx: 31.3, ty: 9.4 },
-    { tx: 13.6, ty: 6.4 },
-    { tx: 19.8, ty: 13.4 },
-  ];
+  function getLayout() {
+    return snapshot?.world?.layout || null;
+  }
 
   function resize() {
     lastW = window.innerWidth;
@@ -254,20 +248,25 @@
   window.addEventListener('resize', resize);
   resize();
 
-  function getScreenRect() {
+  function getStageMetrics() {
     const sideCollapsed = document.body.classList.contains('side-collapsed') || lastW <= 960;
-    const sidePad = sideCollapsed ? 12 : 306;
-    const topPad = 66;
+    const sidePad = sideCollapsed ? 12 : 308;
+    const topPad = 68;
     const botPad = 10;
     const leftPad = 12;
     const availW = Math.max(320, lastW - sidePad - leftPad);
     const availH = Math.max(240, lastH - topPad - botPad);
     const baseScale = Math.min(availW / VW, availH / VH);
+    return { leftPad, topPad, availW, availH, baseScale };
+  }
+
+  function getScreenRect() {
+    const { leftPad, topPad, availW, availH, baseScale } = getStageMetrics();
     const scale = baseScale * cam.zoom;
     const dw = VW * scale;
     const dh = VH * scale;
-    const maxPanX = Math.max(0, (dw - availW) * 0.6 + 120);
-    const maxPanY = Math.max(0, (dh - availH) * 0.6 + 90);
+    const maxPanX = Math.max(0, (dw - availW) * 0.62 + 130);
+    const maxPanY = Math.max(0, (dh - availH) * 0.62 + 95);
     cam.panX = Math.max(-maxPanX, Math.min(maxPanX, cam.panX));
     cam.panY = Math.max(-maxPanY, Math.min(maxPanY, cam.panY));
     return {
@@ -276,10 +275,13 @@
       w: dw,
       h: dh,
       scale,
+      availW,
+      availH,
+      leftPad,
+      topPad,
     };
   }
 
-  // Real bitmask autotiler for Ninja Adventure TilesetFloor.png & TilesetWater.png!
   function pickAutotile(grid, x, y, matchFn, colOff, rowOff, innerCols) {
     const n = matchFn(x, y - 1);
     const s = matchFn(x, y + 1);
@@ -303,7 +305,6 @@
     if (n && !s && w && e)    return [colOff + 1, rowOff + 2];
     if (n && !s && w && !e)   return [colOff + 2, rowOff + 2];
 
-    // All 4 cardinal neighbors match -> check diagonals for inner grass corners
     if (innerCols) {
       const se = matchFn(x + 1, y + 1);
       const sw = matchFn(x - 1, y + 1);
@@ -317,81 +318,68 @@
     return [colOff + 1, rowOff + 1];
   }
 
-  function buildTerrain(built) {
-    if (!IMG.floor.complete || !IMG.floor.naturalWidth || !IMG.water.complete || !IMG.water.naturalWidth) return;
+  function buildTerrain(built, layout) {
+    if (!IMG.floor.complete || !IMG.floor.naturalWidth || !IMG.water.complete || !IMG.water.naturalWidth || !layout) return;
 
     // 0 = grass, 1 = dirt road, 2 = golden plaza, 3 = water, 4 = bridge
     const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(0));
-    const paint = (x0, y0, x1, y1, val) => {
-      for (let y = Math.max(0, y0); y <= Math.min(MAP_H - 1, y1); y++) {
-        for (let x = Math.max(0, x0); x <= Math.min(MAP_W - 1, x1); x++) {
+    const paint = (x0, y0, x1, y1, val, skipWater = false) => {
+      const lx = Math.max(0, Math.min(x0, x1));
+      const hx = Math.min(MAP_W - 1, Math.max(x0, x1));
+      const ly = Math.max(0, Math.min(y0, y1));
+      const hy = Math.min(MAP_H - 1, Math.max(y0, y1));
+      for (let y = ly; y <= hy; y++) {
+        for (let x = lx; x <= hx; x++) {
+          if (skipWater && grid[y][x] === 3) continue;
           grid[y][x] = val;
         }
       }
     };
 
-    // Eastern crystal river & southern lake
-    paint(28, 0, 30, 16, 3);
-    paint(27, 16, 33, 20, 3);
-    paint(28, 21, 32, 22, 3);
+    // 1. Paint procedural or classic rivers, lagoons & lakes
+    (layout.water_rects || []).forEach(r => paint(r[0], r[1], r[2], r[3], 3));
 
-    // Lakes and woodland clearings in the expanded territory.
-    paint(58, 24, 66, 29, 3);
-    paint(60, 23, 64, 30, 3);
-    paint(5, 37, 10, 40, 3);
-    paint(6, 36, 9, 41, 3);
+    // 2. Paint base roads & dynamically unlocked spur roads (avoiding overwriting river except at bridge)
+    (layout.base_roads || []).forEach(r => paint(r[0], r[1], r[2], r[3], 1, true));
+    const uRoads = layout.unlock_roads || {};
+    Object.keys(uRoads).forEach(bid => {
+      if (built.includes(bid)) {
+        uRoads[bid].forEach(r => paint(r[0], r[1], r[2], r[3], 1, true));
+      }
+    });
 
-    // Core dirt roads: main E-W avenue, NW homestead + forest road, quarry road across bridge
-    paint(11, 10, 27, 11, 1);
-    paint(31, 9, 34, 10, 1);
-    paint(33, 8, 34, 9, 1);
-    paint(12, 6, 13, 10, 1);
-    paint(6, 6, 12, 7, 1);
-    paint(14, 6, 17, 6, 1); // dining patio by house1
-
-    // Central golden cobblestone plaza
-    paint(17, 9, 21, 12, 2);
-
-    // Dynamic road spurs unlocked as the village grows!
-    if (built.includes('farm')) {
-      paint(11, 12, 12, 15, 1);
+    // Satellite golden plazas when East / South villages reach high levels!
+    const eastLv = 1 + built.filter(id => /^east_village_[0-9]+$/.test(id)).length;
+    const southLv = 1 + built.filter(id => /^south_village_[0-9]+$/.test(id)).length;
+    const evNode = layout.tile_nodes?.east_village;
+    const svNode = layout.tile_nodes?.south_village;
+    if (built.includes('east_village') && eastLv >= 3 && evNode) {
+      paint(Math.round(evNode[0]) - 2, Math.round(evNode[1]) - 1, Math.round(evNode[0]) + 2, Math.round(evNode[1]) + 1, 2, true);
     }
-    if (built.includes('windmill')) {
-      paint(6, 14, 10, 15, 1);
-    }
-    if (built.includes('market')) {
-      paint(18, 13, 20, 16, 1);
-    }
-    if (built.includes('house2')) {
-      paint(23, 6, 24, 9, 1);
-    }
-    if (built.includes('workshop')) {
-      paint(24, 12, 25, 15, 1);
-    }
-    if (built.includes('tower')) {
-      paint(18, 6, 19, 8, 1);
+    if (built.includes('south_village') && southLv >= 3 && svNode) {
+      paint(Math.round(svNode[0]) - 2, Math.round(svNode[1]) - 1, Math.round(svNode[0]) + 2, Math.round(svNode[1]) + 1, 2, true);
     }
 
-    // Roads to the new settlements.
-    paint(34, 9, 52, 11, 1);
-    paint(19, 16, 20, 32, 1);
-    paint(49, 9, 55, 13, 1);
-    paint(17, 29, 23, 33, 1);
+    // 3. Central golden cobblestone plaza & wooden bridge(s)
+    const pr = layout.sites?.plaza_rect || [17, 9, 21, 12];
+    paint(pr[0], pr[1], pr[2], pr[3], 2, true);
+    const br = layout.sites?.bridge || [28, 9];
+    const allBridges = [[br[0], br[1], layout.sites?.bridge_dir || 'h'], ...(layout.sites?.extra_bridges || [])];
+    allBridges.forEach(([bx, by]) => paint(bx, by, bx + 2, by + 2, 4, false));
 
-    // Wooden bridge over river
-    paint(28, 9, 30, 11, 4);
-
-    // Pass 1: Lush multi-tone emerald grass tiles from TilesetFloor.png
+    // Pass 1: Lush multi-tone grass tiles seeded deterministically
+    const seed = String(snapshot?.world?.seed || '');
+    let seedValue = 0;
+    for (const char of seed) seedValue = (Math.imul(seedValue, 31) + char.codePointAt(0)) >>> 0;
     const grassVariants = [[11, 12], [11, 12], [12, 12], [13, 12], [14, 12], [15, 12]];
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
-        const h = (x * 37 + y * 73 + ((x * y) % 11)) % 13;
+        const h = (x * 37 + y * 73 + ((x * y) % 11) + seedValue) % 13;
         const [gc, gr] = h < grassVariants.length ? grassVariants[h] : [11, 12];
         tctx.drawImage(IMG.floor, gc * 16, gr * 16, 16, 16, x * 16, y * 16, 16, 16);
 
-        // Subtle floor_detail pebbles / clover tufts on open grass
         if (grid[y][x] === 0 && IMG.floorDetail.complete && IMG.floorDetail.naturalWidth) {
-          const dh = (x * 19 + y * 43) % 29;
+          const dh = (x * 19 + y * 43 + seedValue) % 29;
           if (dh === 0) tctx.drawImage(IMG.floorDetail, 0, 32, 16, 16, x * 16, y * 16, 16, 16);
           else if (dh === 5) tctx.drawImage(IMG.floorDetail, 48, 32, 16, 16, x * 16, y * 16, 16, 16);
           else if (dh === 11) tctx.drawImage(IMG.floorDetail, 80, 32, 16, 16, x * 16, y * 16, 16, 16);
@@ -400,7 +388,13 @@
       }
     }
 
-    // Pass 2: Autotiled Dirt Roads (blending smoothly with plaza & bridge)
+    const groundTint = snapshot?.world?.palette?.ground_tint;
+    if (groundTint) {
+      tctx.fillStyle = groundTint;
+      tctx.fillRect(0, 0, VW, VH);
+    }
+
+    // Pass 2: Autotiled Dirt Roads
     const isRoadLike = (x, y) => {
       if (x < 0 || x >= MAP_W || y < 0 || y >= MAP_H) return false;
       return grid[y][x] === 1 || grid[y][x] === 2 || grid[y][x] === 4;
@@ -410,33 +404,33 @@
       for (let x = 0; x < MAP_W; x++) {
         if (grid[y][x] === 1 || grid[y][x] === 2) {
           let [tc, tr] = pickAutotile(grid, x, y, isRoadLike, 11, 7, dirtInner);
-          if (tc === 12 && tr === 8 && (x + y * 3) % 7 === 0) {
-            tc = 12; tr = 11; // subtle pebble variation in solid dirt
+          if (tc === 12 && tr === 8 && (x + y * 3 + seedValue) % 7 === 0) {
+            tc = 12; tr = 11;
           }
           tctx.drawImage(IMG.floor, tc * 16, tr * 16, 16, 16, x * 16, y * 16, 16, 16);
         }
       }
     }
 
-    // Pass 3: Golden Plaza autotiled courtyard overlay
+    // Pass 3: Golden Plaza autotiles
     const isPlaza = (x, y) => x >= 0 && x < MAP_W && y >= 0 && y < MAP_H && grid[y][x] === 2;
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         if (grid[y][x] === 2) {
-          const [pc, pr] = pickAutotile(grid, x, y, isPlaza, 0, 0, null);
+          const [pc, prc] = pickAutotile(grid, x, y, isPlaza, 0, 0, null);
           tctx.save();
           tctx.globalAlpha = 0.88;
-          tctx.drawImage(IMG.floor, pc * 16, pr * 16, 16, 16, x * 16, y * 16, 16, 16);
+          tctx.drawImage(IMG.floor, pc * 16, prc * 16, 16, 16, x * 16, y * 16, 16, 16);
           tctx.restore();
         }
       }
     }
 
-    // Pass 4: Autotiled Crystal River & Lake (TilesetWater.png) with seamless inner bank corners
+    // Pass 4: Autotiled Crystal River, Lagoon & Lakes with closed shorelines (never bleeding off screen!)
+    const wf = layout.sites?.waterfall || [28, 0];
     const isWater = (x, y) => {
-      if (y < 0 && x >= 28 && x <= 30) return true;
-      if (y >= MAP_H && x >= 28 && x <= 32) return true;
-      if (x < 0 || x >= MAP_W || y < 0 || y >= MAP_H) return false;
+      if (y < 0) return wf[1] === 0 && x >= wf[0] && x <= wf[0] + 2;
+      if (y >= MAP_H || x < 0 || x >= MAP_W) return false;
       return grid[y][x] === 3 || grid[y][x] === 4;
     };
     for (let y = 0; y < MAP_H; y++) {
@@ -445,32 +439,43 @@
           const [wc, wr] = pickAutotile(grid, x, y, isWater, 0, 6, null);
           tctx.drawImage(IMG.water, wc * 16, wr * 16, 16, 16, x * 16, y * 16, 16, 16);
           if (wc === 1 && wr === 7) {
-            if (!isWater(x - 1, y - 1)) tctx.drawImage(IMG.water, 0 * 16, 6 * 16, 6, 6, x * 16, y * 16, 6, 6);
-            if (!isWater(x + 1, y - 1)) tctx.drawImage(IMG.water, 2 * 16 + 10, 6 * 16, 6, 6, x * 16 + 10, y * 16, 6, 6);
-            if (!isWater(x - 1, y + 1)) tctx.drawImage(IMG.water, 0 * 16, 8 * 16 + 10, 6, 6, x * 16, y * 16 + 10, 6, 6);
-            if (!isWater(x + 1, y + 1)) tctx.drawImage(IMG.water, 2 * 16 + 10, 8 * 16 + 10, 6, 6, x * 16 + 10, y * 16 + 10, 6, 6);
+            if (!isWater(x - 1, y - 1)) tctx.drawImage(IMG.water, 0, 96, 6, 6, x * 16, y * 16, 6, 6);
+            if (!isWater(x + 1, y - 1)) tctx.drawImage(IMG.water, 42, 96, 6, 6, x * 16 + 10, y * 16, 6, 6);
+            if (!isWater(x - 1, y + 1)) tctx.drawImage(IMG.water, 0, 138, 6, 6, x * 16, y * 16 + 10, 6, 6);
+            if (!isWater(x + 1, y + 1)) tctx.drawImage(IMG.water, 42, 138, 6, 6, x * 16 + 10, y * 16 + 10, 6, 6);
+          }
+          // Deterministic lilypads & fish in calm deep water tiles
+          if (wc === 1 && wr === 7 && y > 4 && (x * 13 + y * 29 + seedValue) % 19 === 0) {
+            tctx.drawImage(IMG.water, 11 * 16, 3 * 16, 16, 16, x * 16, y * 16, 16, 16);
+          } else if (wc === 1 && wr === 7 && y > 4 && (x * 23 + y * 17 + seedValue) % 27 === 0) {
+            tctx.drawImage(IMG.water, 11 * 16, 1 * 16, 16, 16, x * 16, y * 16, 16, 16);
           }
         }
       }
     }
 
-    // Lilypads & underwater fish details in the lake
-    tctx.drawImage(IMG.water, 11 * 16, 3 * 16, 16, 16, 28 * 16, 18 * 16, 16, 16);
-    tctx.drawImage(IMG.water, 11 * 16, 3 * 16, 16, 16, 32 * 16, 19 * 16, 16, 16);
-    tctx.drawImage(IMG.water, 11 * 16, 1 * 16, 16, 16, 29 * 16, 17 * 16, 16, 16);
-
-    // Quarry rocky gravel pad (NE across bridge)
-    if (IMG.floorDetail.complete) {
-      tctx.drawImage(IMG.floorDetail, 0, 16, 16, 16, 32 * 16, 7 * 16, 16, 16);
-      tctx.drawImage(IMG.floorDetail, 0, 16, 16, 16, 35 * 16, 8 * 16, 16, 16);
-    }
-
-    // Wooden Plank Bridge with railings spanning X=28..30, Y=9..11
+    // Wooden Plank Bridge(s) spanning vertical ('h') or horizontal ('v') river channels
     if (IMG.house.complete && IMG.house.naturalWidth) {
-      tctx.drawImage(IMG.house, 10 * 16, 15 * 16, 48, 48, 28 * 16, 9 * 16, 48, 48);
+      allBridges.forEach(([bx, by, bdir]) => {
+        if (bdir === 'v') {
+          tctx.save();
+          tctx.translate((bx + 1.5) * 16, (by + 1.5) * 16);
+          tctx.rotate(Math.PI / 2);
+          tctx.drawImage(IMG.house, 10 * 16, 15 * 16, 48, 48, -24, -24, 48, 48);
+          tctx.restore();
+        } else {
+          tctx.drawImage(IMG.house, 10 * 16, 15 * 16, 48, 48, bx * 16, by * 16, 48, 48);
+        }
+      });
     }
 
-    terrainKey = built.slice().sort().join(',') + '|ready';
+    // Wooden Fishing Dock extending onto the lagoon when 'dock' is built!
+    if (built.includes('dock') && layout.sites?.dock && IMG.water.complete) {
+      const dk = layout.sites.dock;
+      tctx.drawImage(IMG.water, 0, 12 * 16, 32, 32, Math.round(dk[0] * 16), Math.round(dk[1] * 16), 32, 32);
+    }
+
+    terrainKey = built.slice().sort().join(',') + '|' + seed + '|' + (layout.mode || '') + '|ready';
   }
 
   function spawnBurst(px, py, kind, count = 6) {
@@ -482,7 +487,7 @@
         y: py + (Math.random() - 0.5) * 4,
         vx: Math.cos(ang) * spd,
         vy: -24 - Math.random() * 42,
-        g: kind === 'heart' || kind === 'coin' || kind === 'zzz' ? -12 : 135,
+        g: kind === 'heart' || kind === 'coin' || kind === 'zzz' || kind === 'portal' || kind === 'fish' ? -14 : 135,
         life: 0.55 + Math.random() * 0.35,
         maxLife: 0.85,
         kind,
@@ -490,6 +495,7 @@
         color: kind === 'wood' ? (i % 2 ? '#d97706' : '#fde68a')
           : kind === 'spark' ? (i % 2 ? '#fef08a' : '#fb923c')
           : kind === 'crop' ? (i % 2 ? '#4ade80' : '#facc15')
+          : kind === 'portal' ? (i % 2 ? '#22d3ee' : '#e0f2fe')
           : kind === 'gold' ? (i % 3 === 0 ? '#38bdf8' : '#fbbf24')
           : '#fb7185',
       });
@@ -500,87 +506,111 @@
     smokePuffs.push({ x: px, y: py, vy: -10 - Math.random() * 6, vx: 4 + Math.random() * 4, t: 0, dur: 0.9, scale });
   }
 
-  function drawWaterAndGroundFX(t, built, cropStage) {
-    const wantKey = built.slice().sort().join(',') + '|ready';
-    if (terrainKey !== wantKey) buildTerrain(built);
+  function getLanternPositions(layout, built) {
+    if (!layout) return [];
+    const n = layout.tile_nodes;
+    const list = [
+      [n.west[0] - 0.4, n.west[1] - 1.2],
+      [n.hub[0] - 2.6, n.hub[1] - 1.6],
+      [n.hub[0] + 2.4, n.hub[1] - 1.6],
+      [n.east[0] + 0.6, n.east[1] - 1.2],
+      [n.bridge[0] - 2.0, n.bridge[1] - 1.2],
+      [n.bridge[0] + 1.8, n.bridge[1] - 1.2],
+      [n.house1[0] + 1.0, n.house1[1] - 0.2],
+      [n.market[0] + 0.6, n.market[1] - 1.8],
+    ];
+    if (built.includes('east_village')) {
+      list.push([n.east_village[0] - 2.2, n.east_village[1] - 1.2], [n.east_village[0] + 2.2, n.east_village[1] - 1.2]);
+    }
+    if (built.includes('south_village')) {
+      list.push([n.south_village[0] - 2.2, n.south_village[1] - 1.2], [n.south_village[0] + 2.2, n.south_village[1] - 1.2]);
+    }
+    return list;
+  }
+
+  function drawWaterAndGroundFX(t, built, cropStage, layout) {
+    const seed = String(snapshot?.world?.seed || '');
+    const wantKey = built.slice().sort().join(',') + '|' + seed + '|' + (layout.mode || '') + '|ready';
+    if (terrainKey !== wantKey) buildTerrain(built, layout);
     bctx.drawImage(terrainBuf, 0, 0);
 
-    // Animated 3-tier waterfall cascading into the northern river head (X=28..30, Y=0..2)
+    const sites = layout.sites || {};
+    const wf = sites.waterfall || [28, 0];
+
+    // Animated 3-tier waterfall at river source (inland rocky spring or mountain top)
+    const wfy = wf[1] || 0;
+    if (wfy > 0 && IMG.nature.complete && IMG.nature.naturalWidth) {
+      // Rocky cliff boulders crowning the inland spring source so water never emerges out of thin air
+      bctx.drawImage(IMG.nature, 112, 224, 32, 32, (wf[0] - 0.8) * 16, Math.max(0, (wfy - 1.3) * 16), 32, 26);
+      bctx.drawImage(IMG.nature, 112, 256, 32, 32, (wf[0] + 1.6) * 16, Math.max(0, (wfy - 1.3) * 16), 32, 26);
+    }
     if (IMG.wfTop.complete && IMG.wfTop.naturalWidth) {
       const f5 = Math.floor(t * 9) % 5;
       const f3 = Math.floor(t * 9) % 3;
-      for (let wx = 28; wx <= 30; wx++) {
-        bctx.drawImage(IMG.wfTop, f5 * 16, 0, 16, 16, wx * 16, 0, 16, 16);
-        bctx.drawImage(IMG.wfMid, f5 * 16, 0, 16, 16, wx * 16, 16, 16, 16);
-        bctx.drawImage(IMG.wfBot, f3 * 16, 0, 16, 16, wx * 16, 32, 16, 16);
+      for (let wx = wf[0]; wx <= wf[0] + 2; wx++) {
+        bctx.drawImage(IMG.wfTop, f5 * 16, 0, 16, 16, wx * 16, wfy * 16, 16, 16);
+        bctx.drawImage(IMG.wfMid, f5 * 16, 0, 16, 16, wx * 16, (wfy + 1) * 16, 16, 16);
+        bctx.drawImage(IMG.wfBot, f3 * 16, 0, 16, 16, wx * 16, (wfy + 2) * 16, 16, 16);
       }
     }
 
-    // Animated river & lake ripples + bobbing rowboat
+    // Animated water ripples & gently sailing lagoon rowboat
+    const boat = sites.boat || [30, 19];
     if (IMG.ripples.complete && IMG.ripples.naturalWidth) {
       const rf = Math.floor(t * 5) % 4;
-      [[29, 5], [29, 13], [28, 17], [31, 18], [30, 20]].forEach(([rx, ry], idx) => {
-        const f = (rf + idx) % 4;
-        bctx.drawImage(IMG.ripples, f * 16, 0, 16, 16, rx * 16, ry * 16, 16, 16);
+      [[wf[0] + 1, wfy + 3], [boat[0] - 1, boat[1] - 2], [boat[0] + 1, boat[1] + 1]].forEach(([rx, ry], idx) => {
+        bctx.drawImage(IMG.ripples, ((rf + idx) % 4) * 16, 0, 16, 16, Math.round(rx * 16), Math.round(ry * 16), 16, 16);
       });
     }
     if (IMG.water.complete && IMG.water.naturalWidth) {
-      const bob = Math.round(Math.sin(t * 2.3) * 1.2);
-      bctx.drawImage(IMG.water, 26 * 16, 0, 32, 16, 30 * 16, 19 * 16 + bob, 32, 16);
+      const bob = Math.round(Math.sin(t * 2.3) * 1.3);
+      const drift = built.includes('dock') ? Math.round(Math.cos(t * 0.7) * 5) : 0;
+      bctx.drawImage(IMG.water, 26 * 16, 0, 32, 16, Math.round(boat[0] * 16 + drift), Math.round(boat[1] * 16 + bob), 32, 16);
     }
 
-    // Animated swaying meadow plants
-    if (IMG.plant.complete && IMG.plant.naturalWidth) {
-      const pf = Math.floor(t * 4.2) % 4;
-      [[9, 8], [15, 8], [22, 8], [15, 13], [26, 7], [36, 12], [5, 11], [23, 18]].forEach(([px, py], i) => {
-        bctx.drawImage(IMG.plant, ((pf + i) % 4) * 16, 0, 16, 16, px * 16, py * 16, 16, 16);
-      });
-    }
-
-    // Evening / night stone firepit in central plaza (X=19.5, Y=10.2)
+    // Plaza stone firepit & crackling flames
+    const cf = sites.campfire || [19.5, 10.3];
     bctx.fillStyle = '#57534e';
     bctx.beginPath();
-    bctx.ellipse(19.5 * TILE, 10.3 * TILE, 7, 4.5, 0, 0, Math.PI * 2);
+    bctx.ellipse(cf[0] * TILE, cf[1] * TILE, 7, 4.5, 0, 0, Math.PI * 2);
     bctx.fill();
     bctx.fillStyle = '#292524';
     bctx.beginPath();
-    bctx.ellipse(19.5 * TILE, 10.3 * TILE, 4.5, 2.8, 0, 0, Math.PI * 2);
+    bctx.ellipse(cf[0] * TILE, cf[1] * TILE, 4.5, 2.8, 0, 0, Math.PI * 2);
     bctx.fill();
     if (IMG.fire.complete && IMG.fire.naturalWidth) {
       const ff = Math.floor(t * 12) % 8;
-      bctx.drawImage(IMG.fire, ff * 8, 0, 8, 12, Math.round(19.5 * TILE - 4), Math.round(10.3 * TILE - 10), 8, 12);
+      bctx.drawImage(IMG.fire, ff * 8, 0, 8, 12, Math.round(cf[0] * TILE - 4), Math.round(cf[1] * TILE - 10), 8, 12);
     }
 
-    // Huerto tilled soil beds & live multi-stage growing crops!
-    if (built.includes('farm')) {
+    // Huerto tilled soil beds & live multi-stage growing crops
+    if (built.includes('farm') && sites.farm) {
+      const fx = sites.farm[0], fy = sites.farm[1];
       bctx.fillStyle = '#5c3d24';
       bctx.beginPath();
-      bctx.roundRect(8.4 * TILE, 15.0 * TILE, 5.4 * TILE, 3.3 * TILE, 5);
+      bctx.roundRect(fx * TILE, fy * TILE, 5.4 * TILE, 3.3 * TILE, 5);
       bctx.fill();
       bctx.strokeStyle = '#3e2714';
       bctx.lineWidth = 1;
       bctx.stroke();
 
       for (let row = 0; row < 3; row++) {
-        const ry = (15.45 + row * 0.95) * TILE;
+        const ry = (fy + 0.45 + row * 0.95) * TILE;
         bctx.fillStyle = '#472e19';
-        bctx.fillRect(8.7 * TILE, ry, 4.8 * TILE, 6);
+        bctx.fillRect((fx + 0.3) * TILE, ry, 4.8 * TILE, 6);
         for (let col = 0; col < 6; col++) {
-          const cx = (8.95 + col * 0.78) * TILE;
+          const cx = (fx + 0.55 + col * 0.78) * TILE;
           const sway = Math.round(Math.sin(t * 2.8 + col * 0.9 + row) * 0.8);
           if (cropStage < 0.35) {
-            // Sprouts
             bctx.fillStyle = '#86efac';
             bctx.fillRect(cx, ry + 1, 2, 3);
             bctx.fillRect(cx + 2, ry + 2, 2, 2);
           } else if (cropStage < 0.72) {
-            // Lush green stalks
             bctx.fillStyle = '#22c55e';
             bctx.fillRect(cx + sway, ry - 2, 4, 6);
             bctx.fillStyle = '#86efac';
             bctx.fillRect(cx + 1 + sway, ry - 3, 2, 3);
           } else {
-            // Ripe golden wheat & harvest berries!
             bctx.fillStyle = '#16a34a';
             bctx.fillRect(cx, ry, 4, 5);
             bctx.fillStyle = row === 1 ? '#fb923c' : '#facc15';
@@ -590,29 +620,25 @@
       }
     }
 
-    // Blueprint foundation outline for the NEXT building to unlock!
+    // Blueprint foundation & live wooden scaffolding for NEXT project!
     const nxt = snapshot && snapshot.state.next_building;
     if (nxt) {
-      const boxes = {
-        farm:     [8.4, 15.0, 5.4, 3.2],
-        well:     [15.4, 8.2, 1.8, 2.0],
-        market:   [16.2, 14.2, 6.2, 3.0],
-        house2:   [21.5, 3.2, 4.0, 3.0],
-        windmill: [3.4, 12.6, 3.2, 3.8],
-        workshop: [23.2, 11.8, 4.2, 3.2],
-        tower:    [17.0, 2.2, 3.0, 4.4],
-        east_village: [49.0, 6.0, 6.0, 4.0],
-        south_village: [17.0, 27.0, 6.0, 4.0],
-        east_bakery: [58.0, 5.0, 4.5, 4.0],
-        south_farm: [25.0, 29.0, 4.0, 4.0],
-        east_market: [48.0, 13.0, 6.0, 3.0],
-        south_workshop: [10.0, 27.0, 4.0, 4.0],
-      };
-      const b = boxes[nxt.id] || boxes[nxt.base];
-      if (b) {
+      const targetKey = sites[nxt.id] ? nxt.id : nxt.base;
+      const anchor = sites[targetKey];
+      const dims = {
+        farm: [5.4, 3.2], well: [1.8, 2.0], market: [6.2, 3.0], house2: [4.0, 3.0],
+        windmill: [3.2, 3.8], workshop: [4.2, 3.2], tower: [3.0, 4.4],
+        dock: [2.2, 2.2], torii: [3.2, 2.4], wonder: [4.2, 4.2],
+        east_village: [6.0, 4.0], south_village: [6.0, 4.0],
+        east_bakery: [4.5, 4.0], south_farm: [4.0, 4.0],
+        east_market: [6.0, 3.0], south_workshop: [4.0, 4.0],
+      }[targetKey] || [4.0, 3.2];
+
+      if (anchor && anchor.length === 2) {
+        const b = [anchor[0], anchor[1], dims[0], dims[1]];
         const prog = (snapshot.state.build_progress || {})[nxt.id] || 0;
         bctx.save();
-        bctx.strokeStyle = prog > 0 ? 'rgba(251, 191, 36, 0.85)' : 'rgba(255, 255, 255, 0.36)';
+        bctx.strokeStyle = prog > 0 ? 'rgba(251, 191, 36, 0.88)' : 'rgba(255, 255, 255, 0.34)';
         bctx.fillStyle = prog > 0 ? 'rgba(251, 191, 36, 0.14)' : 'rgba(255, 255, 255, 0.05)';
         bctx.lineWidth = 1;
         bctx.setLineDash([3, 3]);
@@ -620,7 +646,6 @@
         bctx.strokeRect(b[0] * TILE, b[1] * TILE, b[2] * TILE, b[3] * TILE);
         bctx.setLineDash([]);
 
-        // Active wooden construction scaffolding when villagers are hammering!
         if (prog > 0) {
           const sx = b[0] * TILE, sy = b[1] * TILE, sw = b[2] * TILE, sh = b[3] * TILE;
           bctx.fillStyle = '#92400e';
@@ -636,9 +661,12 @@
     }
   }
 
-  function collectWorldObjects(t, dt, state) {
+  function collectWorldObjects(t, dt, state, layout) {
     const built = state.unlocked_buildings || [];
     const felled = state.felled_trees || [];
+    const sites = layout.sites || {};
+    const treeMix = layout.tree_mix || [48, 48, 0, 144];
+    const eraTier = state.era?.tier || 1;
     const list = [];
 
     const addSprite = (imgKey, sx, sy, sw, sh, tx, ty, sortOffset = sh, extraDraw = null) => {
@@ -653,179 +681,172 @@
       });
     };
 
-    // New settlements and woodland in the expanded territory.
-    const groves = [[42, 2], [45, 1], [66, 2], [69, 4], [72, 2], [74, 14], [70, 18],
-      [43, 20], [46, 22], [50, 20], [72, 27], [74, 31], [68, 34], [57, 34],
-      [54, 38], [49, 40], [38, 28], [35, 32], [31, 36], [28, 39], [2, 26],
-      [5, 28], [2, 32], [14, 37], [17, 40], [23, 38], [39, 39], [64, 40]];
-    groves.forEach(([x, y], i) => addSprite('nature', i % 3 === 0 ? 0 : 48, 288, 48, 48, x, y));
-    [[55, 23], [67, 25], [56, 30], [65, 31], [3, 35], [11, 40], [35, 24], [75, 38]].forEach(([x, y], i) => {
-      addSprite('nature', i % 2 ? 256 : 32, 0, 32, 32, x, y);
+    // 1. Background Woodland Groves (biome-colored trees!)
+    (layout.groves || []).forEach(([gx, gy], i) => {
+      const tsx = treeMix[i % treeMix.length];
+      addSprite('nature', tsx, 288, 48, 48, gx, gy);
     });
-    if (built.includes('east_village')) {
-      addSprite('house', 0, 0, 64, 48, 49, 6);
-      addSprite('house', 192, 0, 64, 48, 55, 6);
-    }
-    if (built.includes('south_village')) {
-      addSprite('house', 0, 0, 64, 48, 17, 27);
-      addSprite('house', 304, 0, 64, 48, 23, 27);
-    }
 
-    const eastLevel = 1 + built.filter(id => /^east_village_[0-9]+$/.test(id)).length;
-    const southLevel = 1 + built.filter(id => /^south_village_[0-9]+$/.test(id)).length;
-    if (eastLevel >= 2) addSprite('house', 0, 0, 64, 48, 65, 6);
-    if (eastLevel >= 3) addSprite('house', 192, 0, 64, 48, 69, 6);
-    if (southLevel >= 2) addSprite('house', 0, 0, 64, 48, 29, 27);
-    if (southLevel >= 3) addSprite('house', 192, 0, 64, 48, 33, 27);
-    if (eastLevel >= 4) addSprite('house', 304, 0, 64, 48, 65, 14);
-    if (eastLevel >= 5) addSprite('house', 0, 0, 64, 48, 70, 14);
-    if (southLevel >= 4) addSprite('house', 0, 0, 64, 48, 28, 35);
-    if (southLevel >= 5) addSprite('house', 192, 0, 64, 48, 34, 35);
-    if (built.includes('east_bakery')) {
-      addSprite('house', 0, 0, 64, 48, 58, 5);
-      addSprite('house', 464, 176, 32, 32, 62, 7);
-    }
-    if (built.includes('south_farm')) {
-      addSprite('element', 240, 0, 16, 16, 25, 30);
-      addSprite('element', 0, 48, 32, 32, 27, 31);
-      addSprite('house', 304, 224, 48, 32, 24, 33);
-    }
-    if (built.includes('east_market')) {
-      addSprite('house', 256, 256, 48, 32, 48, 13);
-      addSprite('house', 304, 256, 48, 32, 51, 13);
-      addSprite('house', 304, 224, 48, 32, 54, 14);
-    }
-    if (built.includes('south_workshop')) {
-      addSprite('house', 304, 0, 64, 48, 10, 27);
-      addSprite('element', 64, 48, 32, 32, 14, 29);
-      addSprite('nature', 112, 224, 32, 32, 8, 29);
-    }
-
-    // 1. Dense Forest Backdrop (NW perimeter) & Wildflowers
-    addSprite('nature', 0, 32, 64, 48, 0.2, 0.2);
-    addSprite('nature', 64, 32, 64, 48, 4.4, 0.0);
-    addSprite('nature', 32, 0, 32, 32, 8.8, 0.8);
-    addSprite('nature', 256, 0, 32, 32, 0.2, 8.6);
-    addSprite('nature', 32, 0, 32, 32, 0.4, 11.8);
-    addSprite('nature', 48, 288, 48, 48, 0.2, 18.2);
-    addSprite('nature', 0, 288, 48, 48, 35.8, 17.6);
-    addSprite('nature', 32, 0, 32, 32, 36.8, 13.8);
-    addSprite('nature', 256, 0, 32, 32, 34.4, 19.2);
-
-    // Interactive choppable forest trees (shake when chopped, turn into stumps when felled!)
-    TARGET_TREES.forEach((tr, idx) => {
-      treeShake[idx] *= Math.exp(-12 * dt);
+    // Interactive Choppable Forest Trees
+    (layout.trees || []).forEach((tr, idx) => {
+      treeShake[idx] = (treeShake[idx] || 0) * Math.exp(-12 * dt);
       if (felled.includes(idx)) {
         addSprite('nature', 32, 128, 32, 32, tr.tx + 0.5, tr.ty + 1.0, 28);
       } else {
         const shakePx = Math.round(Math.sin(t * 48) * treeShake[idx]);
         list.push({
-          sortY: tr.ty * TILE + tr.sh,
+          sortY: tr.ty * TILE + 48,
           draw: () => {
             if (IMG.nature.complete && IMG.nature.naturalWidth) {
-              bctx.drawImage(IMG.nature, tr.sx, tr.sy, tr.sw, tr.sh, Math.round(tr.tx * TILE + shakePx), Math.round(tr.ty * TILE), tr.sw, tr.sh);
+              bctx.drawImage(IMG.nature, tr.sx, 288, 48, 48, Math.round(tr.tx * TILE + shakePx), Math.round(tr.ty * TILE), 48, 48);
             }
           },
         });
       }
     });
 
-    // Wildflowers & bushes scattered organically
-    [[9.6, 8.4, 0, 11], [15.0, 7.6, 1, 11], [21.6, 7.8, 3, 11], [25.6, 8.2, 6, 11],
-     [14.2, 13.6, 0, 11], [23.2, 17.4, 3, 11], [7.2, 12.6, 6, 11], [32.0, 12.6, 1, 11]].forEach(([tx, ty, fc, fr]) => {
-      addSprite('nature', fc * 16, fr * 16, 16, 16, tx, ty, 14);
-    });
-
-    // 2. Starting Homestead (house1) — Clean warm cottage, bread oven, picnic table, doghouse, lumber pile
-    addSprite('house', 0, 0, 64, 48, 11.0, 3.0);
-    addSprite('house', 464, 176, 32, 32, 15.2, 3.8); // Stone bread oven
-    addSprite('element', 176, 16, 48, 16, 14.8, 5.8, 14); // Picnic dining table
-    addSprite('element', 192, 0, 16, 16, 10.0, 4.2); // Doghouse
-    addSprite('element', 0, 112, 16, 32, 10.3, 3.4); // Potted plant
-    addSprite('element', 0, 32, 16, 16, 17.2, 8.5);  // Plaza noticeboard
-    if ((state.resources?.wood || 0) >= 4) {
-      addSprite('house', 496, 256, 32, 48, 8.8, 3.0); // Lumber stockpile
+    // 2. STONE PORTAL ARCHWAY (🌀 Portal de Mundos!)
+    if (sites.portal) {
+      const px = sites.portal[0], py = sites.portal[1];
+      const travelActive = Boolean(snapshot?.travel?.enabled);
+      list.push({
+        sortY: (py + 2.8) * TILE,
+        draw: () => {
+          const dpx = Math.round(px * TILE), dpy = Math.round(py * TILE);
+          // Swirling energy vortex inside the stone archway
+          bctx.save();
+          const pulse = 0.55 + 0.35 * Math.sin(t * 4.2);
+          const grad = bctx.createRadialGradient(dpx + 32, dpy + 28, 2, dpx + 32, dpy + 28, 22);
+          grad.addColorStop(0, travelActive ? `rgba(34, 211, 238, ${0.85 * pulse})` : `rgba(167, 139, 250, ${0.38 * pulse})`);
+          grad.addColorStop(0.6, travelActive ? 'rgba(56, 189, 248, 0.35)' : 'rgba(99, 102, 241, 0.14)');
+          grad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+          bctx.fillStyle = grad;
+          bctx.beginPath();
+          bctx.ellipse(dpx + 32, dpy + 28, 16, 20, 0, 0, Math.PI * 2);
+          bctx.fill();
+          if (travelActive && IMG.aura.complete && IMG.aura.naturalWidth) {
+            const af = Math.floor(t * 9) % 6;
+            bctx.globalAlpha = 0.8;
+            bctx.drawImage(IMG.aura, af * 32, 0, 32, 32, dpx + 16, dpy + 14, 32, 32);
+          }
+          bctx.restore();
+          // Ancient stone archway sprite (house.png cols 29..32, rows 20..22)
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 464, 320, 64, 48, dpx, dpy, 64, 48);
+          }
+        },
+      });
     }
 
-    // 3. Eastern Granite & Crystal Quarry (across wooden bridge)
-    addSprite('nature', 272, 224, 64, 48, 33.0, 2.2); // Big granite cliff boulder
-    addSprite('nature', 336, 224, 32, 48, 37.2, 3.4); // Tall granite spire
-    addSprite('element', 32, 48, 32, 32, 31.0, 6.0);  // Ore handcart loaded with stone
-    TARGET_ROCKS.forEach((rk, idx) => {
-      rockShake[idx] *= Math.exp(-14 * dt);
+    // 3. Starting Homestead (house1), Bread Oven, Picnic Table, Lumber Stack
+    const h1 = sites.house1 || [11, 3];
+    const ov = sites.oven || [15.2, 3.8];
+    const tb = sites.table || [14.8, 5.8];
+    addSprite('house', 0, 0, 64, 48, h1[0], h1[1]);
+    addSprite('house', 464, 176, 32, 32, ov[0], ov[1]);
+    addSprite('element', 176, 16, 48, 16, tb[0], tb[1], 14);
+    addSprite('element', 192, 0, 16, 16, h1[0] - 1.0, h1[1] + 1.2);
+    addSprite('element', 0, 112, 16, 32, h1[0] - 0.7, h1[1] + 0.4);
+    if ((state.resources?.wood || 0) >= 4) {
+      addSprite('house', 496, 256, 32, 48, h1[0] - 2.2, h1[1]);
+    }
+    // Royal Era IV/V waving flag on Main Homestead!
+    if (eraTier >= 4 && IMG.flagYellow.complete) {
+      list.push({
+        sortY: (h1[1] + 3) * TILE,
+        draw: () => {
+          const ff = Math.floor(t * 7) % 4;
+          bctx.drawImage(IMG.flagYellow, ff * 16, 0, 16, 16, Math.round((h1[0] + 3.6) * TILE), Math.round((h1[1] - 0.5) * TILE), 16, 16);
+        },
+      });
+    }
+
+    // 4. Granite & Crystal Quarry
+    const qr = sites.quarry || [33, 2.2];
+    addSprite('nature', 272, 224, 64, 48, qr[0], qr[1]);
+    addSprite('nature', 336, 224, 32, 48, qr[0] + 4.1, qr[1] + 1.1);
+    addSprite('element', 32, 48, 32, 32, qr[0] - 1.8, qr[1] + 3.6);
+    (layout.rocks || []).forEach((rk, idx) => {
+      rockShake[idx] = (rockShake[idx] || 0) * Math.exp(-14 * dt);
       const sxPx = Math.round(Math.sin(t * 55) * rockShake[idx]);
       list.push({
-        sortY: rk.ty * TILE + rk.sh,
+        sortY: rk.ty * TILE + 32,
         draw: () => {
           if (IMG.nature.complete && IMG.nature.naturalWidth) {
-            bctx.drawImage(IMG.nature, rk.sx, rk.sy, rk.sw, rk.sh, Math.round(rk.tx * TILE + sxPx), Math.round(rk.ty * TILE), rk.sw, rk.sh);
+            bctx.drawImage(IMG.nature, rk.sx, rk.sy, 32, 32, Math.round(rk.tx * TILE + sxPx), Math.round(rk.ty * TILE), 32, 32);
           }
         },
       });
     });
 
-    // 4. Dynamic Age of Empires Unlocked Buildings!
-    if (built.includes('farm')) {
-      addSprite('element', 240, 0, 16, 16, 10.8, 14.1); // Scarecrow
-      addSprite('element', 0, 48, 32, 32, 6.8, 16.0);   // Harvest cart
-      addSprite('element', 80, 0, 16, 16, 13.8, 14.8);  // Water barrel
+    // 5. Core Unlocked Buildings & New Landmarks!
+    if (built.includes('farm') && sites.farm) {
+      const fm = sites.farm;
+      addSprite('element', 240, 0, 16, 16, fm[0] + 2.4, fm[1] - 0.9); // Scarecrow
+      addSprite('element', 0, 48, 32, 32, fm[0] - 1.6, fm[1] + 1.0);  // Harvest cart
+      addSprite('element', 80, 0, 16, 16, fm[0] + 5.4, fm[1] - 0.2);  // Water barrel
     }
 
-    if (built.includes('well')) {
-      addSprite('element', 112, 16, 16, 32, 15.8, 8.2); // Roofed stone water well
-      addSprite('element', 80, 0, 16, 16, 15.1, 9.2);   // Water bucket
+    if (built.includes('well') && sites.well) {
+      addSprite('element', 112, 16, 16, 32, sites.well[0], sites.well[1]);
+      addSprite('element', 80, 0, 16, 16, sites.well[0] - 0.7, sites.well[1] + 1.0);
     }
 
-    if (built.includes('market')) {
-      addSprite('house', 256, 256, 48, 32, 16.1, 13.8); // West market canopy
-      addSprite('house', 304, 256, 48, 32, 19.5, 13.8); // East market canopy
-      addSprite('house', 256, 224, 48, 32, 16.1, 15.5, 24); // Spice barrels
-      addSprite('house', 304, 224, 48, 32, 19.5, 15.5, 24); // Bread & fruit baskets
-      addSprite('house', 352, 320, 16, 32, 15.1, 13.8); // Festival banner left
-      addSprite('house', 368, 320, 16, 32, 22.6, 13.8); // Festival banner right
+    if (built.includes('market') && sites.market) {
+      const mk = sites.market;
+      addSprite('house', 256, 256, 48, 32, mk[0], mk[1]);
+      addSprite('house', 304, 256, 48, 32, mk[0] + 3.4, mk[1]);
+      addSprite('house', 256, 224, 48, 32, mk[0], mk[1] + 1.7, 24);
+      addSprite('house', 304, 224, 48, 32, mk[0] + 3.4, mk[1] + 1.7, 24);
+      addSprite('house', 352, 320, 16, 32, mk[0] - 1.0, mk[1]);
+      addSprite('house', 368, 320, 16, 32, mk[0] + 6.5, mk[1]);
+      if (eraTier >= 3 && IMG.chest.complete) {
+        addSprite('chest', 0, 0, 16, 14, mk[0] + 2.8, mk[1] + 2.2, 14);
+      }
     }
 
-    if (built.includes('house2')) {
-      addSprite('house', 192, 0, 64, 48, 21.5, 3.0);    // Crimson tile-roof Inn
-      addSprite('element', 224, 32, 32, 32, 25.6, 3.8); // Colorful clothesline
-      addSprite('element', 0, 112, 16, 32, 20.8, 3.6);  // Potted plant
+    if (built.includes('house2') && sites.house2) {
+      const h2 = sites.house2;
+      addSprite('house', 192, 0, 64, 48, h2[0], h2[1]);
+      addSprite('element', 224, 32, 32, 32, h2[0] + 4.1, h2[1] + 0.8);
+      addSprite('element', 0, 112, 16, 32, h2[0] - 0.7, h2[1] + 0.6);
     }
 
-    if (built.includes('windmill')) {
-      // Round windmill tower + live 64x64 rotating wooden blades!
+    if (built.includes('windmill') && sites.windmill) {
+      const wm = sites.windmill;
       list.push({
-        sortY: (12.0 + 4) * TILE,
+        sortY: (wm[1] + 4) * TILE,
         draw: () => {
           if (IMG.house.complete && IMG.house.naturalWidth) {
-            bctx.drawImage(IMG.house, 464, 64, 48, 64, Math.round(3.5 * TILE), Math.round(11.8 * TILE), 48, 64);
+            bctx.drawImage(IMG.house, 464, 64, 48, 64, Math.round(wm[0] * TILE), Math.round(wm[1] * TILE), 48, 64);
           }
           if (IMG.windmill.complete && IMG.windmill.naturalWidth) {
             const wf = Math.floor(t * 5.5) % 4;
-            bctx.drawImage(IMG.windmill, wf * 64, 0, 64, 64, Math.round(3.5 * TILE - 8), Math.round(11.8 * TILE - 12), 64, 64);
+            bctx.drawImage(IMG.windmill, wf * 64, 0, 64, 64, Math.round(wm[0] * TILE - 8), Math.round(wm[1] * TILE - 12), 64, 64);
           }
         },
       });
-      addSprite('element', 64, 48, 32, 32, 6.4, 12.8); // Grain crates
+      addSprite('element', 64, 48, 32, 32, wm[0] + 2.9, wm[1] + 1.0);
     }
 
-    if (built.includes('workshop')) {
-      addSprite('house', 304, 0, 64, 48, 23.0, 11.4); // Slate-roof Forge & Workshop
-      // Spinning watermill wheel right on the river!
+    if (built.includes('workshop') && sites.workshop) {
+      const ws = sites.workshop;
+      const wmill = sites.watermill || [ws[0] + 4.0, ws[1] + 0.8];
+      addSprite('house', 304, 0, 64, 48, ws[0], ws[1]);
       list.push({
-        sortY: 14.5 * TILE,
+        sortY: (wmill[1] + 2.3) * TILE,
         draw: () => {
           if (IMG.watermill.complete && IMG.watermill.naturalWidth) {
             const mf = Math.floor(t * 6) % 3;
-            bctx.drawImage(IMG.watermill, mf * 34, 0, 34, 36, Math.round(27.0 * TILE), Math.round(12.2 * TILE), 34, 36);
+            bctx.drawImage(IMG.watermill, mf * 34, 0, 34, 36, Math.round(wmill[0] * TILE), Math.round(wmill[1] * TILE), 34, 36);
           }
         },
       });
-      // Street lanterns along village avenues
-      LANTERNS.forEach(lt => {
+      getLanternPositions(layout, built).forEach(([ltx, lty]) => {
         list.push({
-          sortY: (lt.ty + 0.8) * TILE,
+          sortY: (lty + 0.8) * TILE,
           draw: () => {
-            const lx = Math.round(lt.tx * TILE), ly = Math.round(lt.ty * TILE);
+            const lx = Math.round(ltx * TILE), ly = Math.round(lty * TILE);
             bctx.fillStyle = '#451a03';
             bctx.fillRect(lx + 7, ly + 4, 2, 10);
             bctx.fillStyle = '#78350f';
@@ -838,12 +859,12 @@
       });
     }
 
-    if (built.includes('tower')) {
-      // 5-tile tall Cloud IoT Watchtower + floating crystal + waving blue flag
+    if (built.includes('tower') && sites.tower) {
+      const tw = sites.tower;
       list.push({
-        sortY: (1.2 + 5) * TILE,
+        sortY: (tw[1] + 5) * TILE,
         draw: () => {
-          const txPx = Math.round(17.0 * TILE), tyPx = Math.round(1.2 * TILE);
+          const txPx = Math.round(tw[0] * TILE), tyPx = Math.round(tw[1] * TILE);
           if (IMG.house.complete && IMG.house.naturalWidth) {
             bctx.drawImage(IMG.house, 256, 96, 48, 80, txPx, tyPx, 48, 80);
           }
@@ -859,19 +880,115 @@
       });
     }
 
-    // Cloud supply drop treasure chest in central plaza!
-    if (state.supply_chest && IMG.chest.complete && IMG.chest.naturalWidth) {
+    // NEW LANDMARK: Dock props (fish baskets & barrels by pier)
+    if (built.includes('dock') && sites.dock) {
+      addSprite('element', 80, 0, 16, 16, sites.dock[0] - 0.9, sites.dock[1] - 0.4);
+      addSprite('foodFish', 0, 0, 16, 16, sites.dock[0] - 0.9, sites.dock[1] - 0.8, 12);
+    }
+
+    // NEW LANDMARK: Red Torii Zen Sanctuary!
+    if (built.includes('torii') && sites.torii) {
+      const tr = sites.torii;
+      addSprite('house', 0, 80, 48, 32, tr[0], tr[1]); // Red Torii Gate
+      addSprite('nature', 0, 288, 48, 48, tr[0] + 2.8, tr[1] - 1.4); // Sakura Blossom Tree
+      addSprite('element', 0, 112, 16, 32, tr[0] - 0.9, tr[1] + 0.2);
+    }
+
+    // NEW WONDER: Gran Maravilla Solar!
+    if (built.includes('wonder') && sites.wonder) {
+      const wd = sites.wonder;
       list.push({
-        sortY: 11.4 * TILE,
+        sortY: (wd[1] + 4.2) * TILE,
         draw: () => {
-          bctx.drawImage(IMG.chest, 16, 0, 16, 14, Math.round(18.0 * TILE), Math.round(10.5 * TILE), 16, 14);
+          const wx = Math.round(wd[0] * TILE), wy = Math.round(wd[1] * TILE);
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 464, 0, 64, 64, wx, wy, 64, 64);
+          }
+          if (IMG.towers.complete && IMG.towers.naturalWidth) {
+            const hover = Math.round(Math.sin(t * 3.8) * 2.5);
+            bctx.drawImage(IMG.towers, 320, 64, 32, 32, wx + 16, wy - 16 + hover, 32, 32);
+          }
+          if (IMG.flagYellow.complete && IMG.flagYellow.naturalWidth) {
+            const ff = Math.floor(t * 7.5) % 4;
+            bctx.drawImage(IMG.flagYellow, ff * 16, 0, 16, 16, wx - 2, wy - 4, 16, 16);
+            bctx.drawImage(IMG.flagYellow, ((ff + 2) % 4) * 16, 0, 16, 16, wx + 50, wy - 4, 16, 16);
+          }
         },
       });
     }
 
-    // 5. Roaming Village Animals
+    // 6. Frontier Satellite Settlements (East & South Villages + Multi-Level Expansion!)
+    const ev = sites.east_village || [49, 6];
+    const sv = sites.south_village || [17, 27];
+    const eastLevel = 1 + built.filter(id => /^east_village_[0-9]+$/.test(id)).length;
+    const southLevel = 1 + built.filter(id => /^south_village_[0-9]+$/.test(id)).length;
+
+    if (built.includes('east_village')) {
+      addSprite('house', 0, 0, 64, 48, ev[0], ev[1]);
+      addSprite('house', 192, 0, 64, 48, ev[0] + 5.5, ev[1]);
+      if (eastLevel >= 2) addSprite('house', 256, 0, 48, 48, ev[0] - 4.2, ev[1] + 0.4);
+      if (eastLevel >= 3) addSprite('house', 192, 0, 64, 48, ev[0] + 10.2, ev[1]);
+      if (eastLevel >= 4) addSprite('house', 304, 0, 64, 48, ev[0] + 9.5, ev[1] + 7.2);
+      if (eastLevel >= 6 && IMG.flagRed.complete) {
+        list.push({
+          sortY: (ev[1] + 3.2) * TILE,
+          draw: () => bctx.drawImage(IMG.flagRed, (Math.floor(t * 7) % 4) * 16, 0, 16, 16, Math.round((ev[0] + 4.8) * TILE), Math.round(ev[1] * TILE), 16, 16),
+        });
+      }
+    }
+
+    if (built.includes('south_village')) {
+      addSprite('house', 0, 0, 64, 48, sv[0], sv[1]);
+      addSprite('house', 304, 0, 64, 48, sv[0] + 5.5, sv[1]);
+      if (southLevel >= 2) addSprite('house', 256, 0, 48, 48, sv[0] + 11.2, sv[1] + 0.2);
+      if (southLevel >= 3) addSprite('house', 192, 0, 64, 48, sv[0] + 10.5, sv[1] + 6.8);
+      if (southLevel >= 4) addSprite('house', 0, 0, 64, 48, sv[0] - 0.5, sv[1] + 6.8);
+      if (southLevel >= 6 && IMG.flagYellow.complete) {
+        list.push({
+          sortY: (sv[1] + 3.2) * TILE,
+          draw: () => bctx.drawImage(IMG.flagYellow, (Math.floor(t * 7) % 4) * 16, 0, 16, 16, Math.round((sv[0] + 4.8) * TILE), Math.round(sv[1] * TILE), 16, 16),
+        });
+      }
+    }
+
+    if (built.includes('east_bakery') && sites.east_bakery) {
+      addSprite('house', 256, 0, 48, 48, sites.east_bakery[0], sites.east_bakery[1]);
+      addSprite('house', 464, 176, 32, 32, sites.east_bakery[0] + 3.2, sites.east_bakery[1] + 1.4);
+    }
+    if (built.includes('south_farm') && sites.south_farm) {
+      addSprite('element', 240, 0, 16, 16, sites.south_farm[0], sites.south_farm[1]);
+      addSprite('element', 0, 48, 32, 32, sites.south_farm[0] + 1.5, sites.south_farm[1] + 0.8);
+      addSprite('house', 304, 224, 48, 32, sites.south_farm[0] - 0.5, sites.south_farm[1] + 2.6);
+    }
+    if (built.includes('east_market') && sites.east_market) {
+      addSprite('house', 256, 256, 48, 32, sites.east_market[0], sites.east_market[1]);
+      addSprite('house', 304, 256, 48, 32, sites.east_market[0] + 3.2, sites.east_market[1]);
+      addSprite('house', 304, 224, 48, 32, sites.east_market[0] + 1.6, sites.east_market[1] + 1.6);
+    }
+    if (built.includes('south_workshop') && sites.south_workshop) {
+      addSprite('house', 304, 0, 64, 48, sites.south_workshop[0], sites.south_workshop[1]);
+      addSprite('element', 64, 48, 32, 32, sites.south_workshop[0] + 4.1, sites.south_workshop[1] + 1.6);
+      addSprite('nature', 112, 224, 32, 32, sites.south_workshop[0] - 2.0, sites.south_workshop[1] + 1.8);
+    }
+
+    if (state.supply_chest && IMG.chest.complete && IMG.chest.naturalWidth) {
+      const hub = layout.tile_nodes?.hub || [19.5, 10.8];
+      addSprite('chest', 16, 0, 16, 14, hub[0] - 1.4, hub[1] - 0.2, 14);
+    }
+
+    // 7. Roaming Ambient Animals anchored to procedural districts
     animals.forEach(an => {
       if (an.req && !built.includes(an.req)) return;
+      const center = layout.tile_nodes?.[an.anchor];
+      if (center && !an.inited) {
+        an.x = center[0] + an.ox;
+        an.y = center[1] + an.oy;
+        an.tx = an.x + 0.8;
+        an.ty = an.y;
+        an.inited = true;
+      }
+      const cx = center ? center[0] + an.ox : an.x;
+      const cy = center ? center[1] + an.oy : an.y;
       an.timer -= dt;
       const dx = an.tx - an.x;
       const dy = an.ty - an.y;
@@ -882,8 +999,8 @@
         an.facing = dx >= 0 ? 1 : -1;
         an.ph += dt * 7.5;
       } else if (an.timer <= 0) {
-        an.tx = an.minX + Math.random() * (an.maxX - an.minX);
-        an.ty = an.minY + Math.random() * (an.maxY - an.minY);
+        an.tx = Math.max(2, Math.min(MAP_W - 3, cx + (Math.random() - 0.5) * an.r * 2));
+        an.ty = Math.max(2, Math.min(MAP_H - 3, cy + (Math.random() - 0.5) * an.r * 1.4));
         an.timer = 2.0 + Math.random() * 3.8;
       }
       const aImg = IMG[an.key];
@@ -908,20 +1025,46 @@
     return list;
   }
 
-  function drawToolInHand(act, px, py, dir, swingPhase) {
+  function drawToolInHand(act, px, py, dir, swingPhase, t) {
+    if (act === 'fish') {
+      // Fishing rod + line + bobbing red/white float in water!
+      const castX = dir === 2 ? -18 : 18;
+      const tipX = dir === 2 ? -12 : 12;
+      const bob = Math.sin(t * 6) * 1.5;
+      bctx.save();
+      bctx.strokeStyle = '#92400e';
+      bctx.lineWidth = 1.5;
+      bctx.beginPath();
+      bctx.moveTo(px + (dir === 2 ? -4 : 4), py - 6);
+      bctx.lineTo(px + tipX, py - 15);
+      bctx.stroke();
+      bctx.strokeStyle = 'rgba(226, 232, 240, 0.75)';
+      bctx.lineWidth = 0.8;
+      bctx.beginPath();
+      bctx.moveTo(px + tipX, py - 15);
+      bctx.lineTo(px + castX, py + 2 + bob);
+      bctx.stroke();
+      bctx.fillStyle = '#ef4444';
+      bctx.fillRect(Math.round(px + castX - 1), Math.round(py + 1 + bob), 3, 2);
+      bctx.fillStyle = '#f8fafc';
+      bctx.fillRect(Math.round(px + castX - 1), Math.round(py + 3 + bob), 3, 1);
+      bctx.restore();
+      return;
+    }
+
     const toolMap = { chop: 'axeHand', mine: 'pickaxeHand', build: 'hammerHand', farm: 'forkHand' };
     const tImg = IMG[toolMap[act]];
     if (!tImg || !tImg.complete || !tImg.naturalWidth) return;
 
-    const swing = Math.sin(swingPhase * Math.PI); // 0 -> 1 -> 0
+    const swing = Math.sin(swingPhase * Math.PI);
     let ox = 0, oy = -5, rot = 0, flipX = 1;
-    if (dir === 2) { // left
+    if (dir === 2) {
       ox = -7; oy = -6; flipX = -1; rot = -0.5 + swing * 1.35;
-    } else if (dir === 3) { // right
+    } else if (dir === 3) {
       ox = 7; oy = -6; rot = -0.5 + swing * 1.35;
-    } else if (dir === 1) { // up
+    } else if (dir === 1) {
       ox = 5; oy = -10; rot = -0.8 + swing * 1.2;
-    } else { // down
+    } else {
       ox = 5; oy = -3; rot = -0.3 + swing * 1.3;
     }
 
@@ -933,7 +1076,7 @@
     bctx.restore();
   }
 
-  function drawNpcSprite(npc, idx, t, dt) {
+  function drawNpcSprite(npc, idx, t, dt, layout) {
     const sm = smoothNpcs[npc.npc_id] || {
       x: npc.x * VW,
       y: npc.y * VH,
@@ -942,6 +1085,7 @@
       workClock: 0,
       lastStrike: -1,
       moving: false,
+      stepSparkle: 0,
     };
 
     const tgtX = npc.x * VW;
@@ -963,7 +1107,16 @@
       sm.dir = npc.facing;
     }
 
-    if (sm.moving) sm.phase += dt * (npc.boost_ticks > 0 ? 13.0 : 8.8);
+    if (sm.moving) {
+      sm.phase += dt * (npc.boost_ticks > 0 ? 13.0 : 8.8);
+      if ((npc.rank_tier || 0) >= 4) {
+        sm.stepSparkle += dt;
+        if (sm.stepSparkle > 0.28) {
+          sm.stepSparkle = 0;
+          spawnBurst(sm.x, sm.y - 1, 'gold', 1);
+        }
+      }
+    }
     smoothNpcs[npc.npc_id] = sm;
 
     const sprKey = (npc.sprite && IMG[npc.sprite]) ? npc.sprite : DEFAULT_SPRITE_ORDER[idx % DEFAULT_SPRITE_ORDER.length];
@@ -971,13 +1124,44 @@
     const act = npc.current_action;
     const px = Math.round(sm.x);
     const py = Math.round(sm.y);
+    const isForeign = (npc.origin_world_id && npc.origin_world_id !== snapshot.world.world_id);
 
-    // Selection highlight ring & level-up aura under feet
-    if (npc.npc_id === selectedNpcId) {
-      bctx.strokeStyle = 'rgba(251, 191, 36, 0.92)';
+    // Loyal Pet Companion trotting behind high-rank villagers (Nv.25+ / Leyenda)!
+    if (npc.pet && IMG[npc.pet] && IMG[npc.pet].complete) {
+      const pet = petFollowers[npc.npc_id] || { x: sm.x - 14, y: sm.y + 4, facing: 1, ph: 0 };
+      const backX = sm.dir === 2 ? 15 : (sm.dir === 3 ? -15 : -10);
+      const backY = sm.dir === 1 ? 12 : (sm.dir === 0 ? -10 : 3);
+      const pdx = (sm.x + backX) - pet.x;
+      const pdy = (sm.y + backY) - pet.y;
+      const pdist = Math.hypot(pdx, pdy);
+      if (pdist > 2.0) {
+        pet.x += pdx * (1 - Math.exp(-6.5 * dt));
+        pet.y += pdy * (1 - Math.exp(-6.5 * dt));
+        if (Math.abs(pdx) > 0.5) pet.facing = pdx >= 0 ? 1 : -1;
+        pet.ph += dt * 9;
+      }
+      petFollowers[npc.npc_id] = pet;
+      const pf = pdist > 2.5 ? (Math.floor(pet.ph) % 2) : 0;
+      bctx.save();
+      bctx.translate(Math.round(pet.x), Math.round(pet.y - 11));
+      bctx.scale(pet.facing, 1);
+      bctx.drawImage(IMG[npc.pet], pf * 16, 0, 16, 16, -7, 0, 13, 13);
+      bctx.restore();
+    }
+
+    // Foreign visitor cyan halo ring or selection gold ring
+    if (isForeign) {
+      bctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
       bctx.lineWidth = 1;
       bctx.beginPath();
-      bctx.ellipse(px, py - 1, 9 + Math.sin(t * 5) * 1, 4.5, 0, 0, Math.PI * 2);
+      bctx.ellipse(px, py - 1, 8.5, 4, 0, 0, Math.PI * 2);
+      bctx.stroke();
+    }
+    if (npc.npc_id === selectedNpcId) {
+      bctx.strokeStyle = 'rgba(251, 191, 36, 0.95)';
+      bctx.lineWidth = 1.2;
+      bctx.beginPath();
+      bctx.ellipse(px, py - 1, 10 + Math.sin(t * 5) * 1, 5, 0, 0, Math.PI * 2);
       bctx.stroke();
     }
     if (npc.celebrate_ticks > 0 && IMG.aura.complete && IMG.aura.naturalWidth) {
@@ -985,7 +1169,6 @@
       bctx.drawImage(IMG.aura, af * 32, 0, 32, 32, px - 16, py - 18, 32, 32);
     }
 
-    // Cozy sleeping mat under villager when sleeping!
     if (npc.working && act === 'sleep') {
       bctx.fillStyle = '#7c2d12';
       bctx.beginPath();
@@ -997,39 +1180,32 @@
       bctx.drawImage(IMG.shadow, px - 6, py - 2, 12, 6);
     }
 
-    // Choose exact Ninja Adventure sprite pose (row 0..3 walk, row 4 tool swing, row 6 special poses!)
     let col = sm.dir;
     let row = 0;
     let bobY = 0;
     let swingCycle = 0;
 
     if (npc.celebrate_ticks > 0) {
-      // Row 6, Col 1: Both arms raised victory pose!
-      col = 1;
-      row = 6;
+      col = 1; row = 6;
       bobY = -Math.abs(Math.round(Math.sin(t * 11) * 2.5));
     } else if (npc.working && act === 'sleep') {
-      // Row 6, Col 0: Curled sleeping pose with closed eyes!
-      col = 0;
-      row = 6;
+      col = 0; row = 6;
       sm.workClock += dt;
       if (Math.floor(sm.workClock * 1.4) !== sm.lastStrike) {
         sm.lastStrike = Math.floor(sm.workClock * 1.4);
         spawnBurst(px + 4, py - 14, 'zzz', 1);
       }
     } else if (npc.working && act === 'eat') {
-      // Row 6, Col 2: Sitting & eating pose + real food dish + oven chimney smoke!
-      col = 2;
-      row = 6;
+      col = 2; row = 6;
       bobY = Math.round(Math.sin(t * 10) * 0.8);
       sm.workClock += dt;
       if (Math.floor(sm.workClock * 2.0) !== sm.lastStrike) {
         sm.lastStrike = Math.floor(sm.workClock * 2.0);
-        spawnSmoke(16.1 * TILE, 3.6 * TILE, 0.65); // Bread oven chimney puff!
+        const ov = layout?.sites?.oven || [15.2, 3.8];
+        spawnSmoke((ov[0] + 0.9) * TILE, (ov[1] - 0.2) * TILE, 0.65);
         spawnBurst(px, py - 15, 'heart', 1);
       }
     } else if (npc.working && (act === 'chat' || act === 'trade')) {
-      // Row 6, Col 3: Waving / talking gesture!
       col = (Math.floor(t * 3.5) % 2 === 0) ? 3 : 0;
       row = col === 3 ? 6 : 0;
       sm.workClock += dt;
@@ -1038,11 +1214,19 @@
         spawnBurst(px, py - 15, 'coin', 1);
         SFX.coin();
       }
+    } else if (npc.working && act === 'fish') {
+      col = sm.dir;
+      row = 0;
+      sm.workClock += dt;
+      if (Math.floor(sm.workClock * 1.6) !== sm.lastStrike) {
+        sm.lastStrike = Math.floor(sm.workClock * 1.6);
+        spawnBurst(px + (sm.dir === 2 ? -18 : 18), py + 2, 'portal', 3);
+        SFX.splash();
+      }
     } else if (npc.working && (act === 'chop' || act === 'mine' || act === 'farm' || act === 'build')) {
-      // Rhythmic physical tool swing cycle!
       sm.workClock += dt * 3.2;
       const strikeIdx = Math.floor(sm.workClock);
-      swingCycle = sm.workClock - strikeIdx; // 0..1
+      swingCycle = sm.workClock - strikeIdx;
       row = swingCycle > 0.38 && swingCycle < 0.86 ? 4 : 0;
 
       if (strikeIdx !== sm.lastStrike && swingCycle >= 0.52) {
@@ -1069,28 +1253,31 @@
     } else {
       sm.workClock = 0;
       sm.lastStrike = -1;
+      // Subtle idle breathing / looking around so villagers never look frozen between tasks
+      bobY = Math.round(Math.sin(t * 3.4 + idx * 1.9) * 0.6);
+      if (Math.sin(t * 1.3 + idx * 2.1) > 0.86) col = (sm.dir + 1) % 4;
     }
 
-    // Draw tool behind character if facing UP
-    const hasTool = npc.working && (act === 'chop' || act === 'mine' || act === 'farm' || act === 'build');
-    if (hasTool && sm.dir === 1) drawToolInHand(act, px, py + bobY, sm.dir, swingCycle);
+    const hasTool = npc.working && (act === 'chop' || act === 'mine' || act === 'farm' || act === 'build' || act === 'fish');
+    if (hasTool && sm.dir === 1) drawToolInHand(act, px, py + bobY, sm.dir, swingCycle, t);
 
     if (spr && spr.complete && spr.naturalWidth) {
       bctx.drawImage(spr, col * 16, row * 16, 16, 16, px - 8, py - 14 + bobY, 16, 16);
     }
 
-    // Draw tool in front of character when facing down/left/right
-    if (hasTool && sm.dir !== 1) drawToolInHand(act, px, py + bobY, sm.dir, swingCycle);
+    if (hasTool && sm.dir !== 1) drawToolInHand(act, px, py + bobY, sm.dir, swingCycle, t);
 
-    // Draw appetizing pixel food plate right in front of villager when eating!
     if (npc.working && act === 'eat') {
       const fImg = IMG[FOODS[idx % FOODS.length]];
       if (fImg && fImg.complete && fImg.naturalWidth) {
         bctx.drawImage(fImg, 0, 0, 16, 16, px - 5, py - 4, 11, 11);
       }
     }
+    if (npc.working && act === 'fish' && npc.action_progress > 0.68 && IMG.foodFish.complete) {
+      const jumpY = Math.round(Math.sin(t * 14) * 3);
+      bctx.drawImage(IMG.foodFish, 0, 0, 16, 16, px + (sm.dir === 2 ? -18 : 10), py - 12 + jumpY, 12, 12);
+    }
 
-    // Crisp pixel work-progress bar right under villager while working!
     if (npc.working && npc.action_progress > 0) {
       bctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
       bctx.fillRect(px - 8, py + 2, 16, 3);
@@ -1101,8 +1288,59 @@
     return sm;
   }
 
-  function updateAndDrawFX(t, dt, state) {
-    // 1. Smoke puffs (chimney, construction dust)
+  function updateAndDrawPortalTransits(t, dt) {
+    portalAnimations = portalAnimations.filter(pa => pa.t < pa.dur);
+    portalAnimations.forEach(pa => {
+      pa.t += dt;
+      const u = Math.min(1, pa.t / pa.dur);
+      const px = pa.portalX, py = pa.portalY;
+
+      if (pa.kind === 'depart') {
+        // Phase 1 (0..0.65): villager dashes in cyan stardust trail into Stone Portal Archway
+        // Phase 2 (0.65..1.0): vertical lightning beam & aura flash!
+        if (u < 0.68) {
+          const k = u / 0.68;
+          const cx = pa.fromX + (px - pa.fromX) * k;
+          const cy = pa.fromY + (py - pa.fromY) * k;
+          if (Math.random() < 0.65) spawnBurst(cx, cy - 6, 'portal', 2);
+          const spr = IMG[pa.sprite] || IMG.villager1;
+          if (spr && spr.complete && spr.naturalWidth) {
+            const f = Math.floor(t * 16) % 4;
+            const dir = Math.abs(px - pa.fromX) > Math.abs(py - pa.fromY) ? (px < pa.fromX ? 2 : 3) : (py < pa.fromY ? 1 : 0);
+            bctx.save();
+            bctx.globalAlpha = 0.92;
+            bctx.drawImage(spr, dir * 16, f * 16, 16, 16, Math.round(cx - 8), Math.round(cy - 14), 16, 16);
+            bctx.restore();
+          }
+        } else {
+          const bu = (u - 0.68) / 0.32;
+          bctx.save();
+          bctx.fillStyle = `rgba(34, 211, 238, ${(1 - bu) * 0.7})`;
+          bctx.fillRect(Math.round(px - 6 * (1 - bu)), 0, Math.max(2, Math.round(12 * (1 - bu))), Math.round(py));
+          if (IMG.thunder.complete && IMG.thunder.naturalWidth) {
+            const tf = Math.min(7, Math.floor(bu * 8));
+            bctx.drawImage(IMG.thunder, tf * 20, 0, 20, 28, Math.round(px - 10), Math.round(py - 28), 20, 28);
+          }
+          bctx.restore();
+        }
+      } else {
+        // Arrival beam striking the Stone Portal Archway!
+        const bu = u;
+        bctx.save();
+        bctx.fillStyle = `rgba(56, 189, 248, ${(1 - bu) * 0.65})`;
+        bctx.fillRect(Math.round(px - 7 * (1 - bu)), 0, Math.max(2, Math.round(14 * (1 - bu))), Math.round(py));
+        if (IMG.thunder.complete && IMG.thunder.naturalWidth) {
+          const tf = Math.min(7, Math.floor(bu * 8));
+          bctx.drawImage(IMG.thunder, tf * 20, 0, 20, 28, Math.round(px - 10), Math.round(py - 28), 20, 28);
+        }
+        bctx.restore();
+      }
+    });
+  }
+
+  function updateAndDrawFX(t, dt, state, layout) {
+    updateAndDrawPortalTransits(t, dt);
+
     smokePuffs = smokePuffs.filter(s => s.t < s.dur);
     smokePuffs.forEach(s => {
       s.t += dt;
@@ -1118,7 +1356,6 @@
       }
     });
 
-    // 2. Building inauguration expanding smoke rings
     ringBursts = ringBursts.filter(rb => rb.t < rb.dur);
     ringBursts.forEach(rb => {
       rb.t += dt;
@@ -1128,7 +1365,6 @@
       }
     });
 
-    // 3. Ballistic pixel particles (wood chips, sparks, crops, coins, hearts, Zzz)
     particles = particles.filter(p => p.life > 0);
     particles.forEach(p => {
       p.life -= dt;
@@ -1154,7 +1390,6 @@
       bctx.restore();
     });
 
-    // 4. IoT Tower / Plaza radio signal waves on external stimulus!
     radioWaves = radioWaves.filter(rw => rw.a > 0.03);
     radioWaves.forEach(rw => {
       rw.r += dt * 75;
@@ -1168,8 +1403,10 @@
       bctx.restore();
     });
 
-    // 5. Weather FX (Sunny petals / Festival sakura + fireworks / Rainstorm + puddle splashes)
     const weather = state.weather || 'sunny';
+    const isCherryBiome = snapshot?.world?.biome === 'cherry_blossom';
+    const leafImg = (snapshot?.world?.biome === 'golden_autumn' && IMG.leaf.complete) ? IMG.leaf : IMG.leafPink;
+
     if (weather === 'rain') {
       if (IMG.rainSplash.complete && IMG.rainSplash.naturalWidth) {
         rainSplashes.forEach(sp => {
@@ -1192,8 +1429,8 @@
         bctx.stroke();
       });
       bctx.globalAlpha = 1;
-    } else if (IMG.leafPink.complete && IMG.leafPink.naturalWidth) {
-      const count = weather === 'festival' ? petals.length : 14;
+    } else if (leafImg.complete && leafImg.naturalWidth) {
+      const count = weather === 'festival' ? petals.length : (isCherryBiome ? 26 : 14);
       for (let i = 0; i < count; i++) {
         const pt = petals[i];
         const mult = weather === 'festival' ? 1.7 : 1.0;
@@ -1202,30 +1439,30 @@
         if (pt.x > VW + 10) pt.x = -8;
         if (pt.y > VH + 10) pt.y = -8;
         const f = Math.floor(t * 4.5 + pt.frame) % 6;
-        bctx.globalAlpha = pt.a * (weather === 'festival' ? 0.9 : 0.6);
-        bctx.drawImage(IMG.leafPink, f * 12, 0, 12, 7, Math.round(pt.x), Math.round(pt.y), 10, 6);
+        bctx.globalAlpha = pt.a * (weather === 'festival' ? 0.9 : 0.65);
+        bctx.drawImage(leafImg, f * 12, 0, 12, 7, Math.round(pt.x), Math.round(pt.y), 10, 6);
       }
       bctx.globalAlpha = 1;
-      if (weather === 'festival' && Math.random() < dt * 2.6) {
-        spawnBurst(14 * TILE + Math.random() * 12 * TILE, 5 * TILE + Math.random() * 6 * TILE, 'gold', 12);
+      if (weather === 'festival' && Math.random() < dt * 2.8) {
+        const hub = layout.tile_nodes?.hub || [19.5, 10.8];
+        spawnBurst((hub[0] + (Math.random() - 0.5) * 14) * TILE, (hub[1] - 3 + (Math.random() - 0.5) * 8) * TILE, 'gold', 12);
       }
     }
 
-    // Subtle drifting cloud shadow on sunny days
     if (weather !== 'rain' && IMG.clouds.complete && IMG.clouds.naturalWidth) {
       const cx = ((t * 9) % (VW + 180)) - 120;
       bctx.save();
       bctx.globalAlpha = 0.09;
       bctx.drawImage(IMG.clouds, Math.round(cx), 42, 120, 54);
-      bctx.drawImage(IMG.clouds, Math.round((cx + 320) % (VW + 180) - 90), 185, 110, 48);
+      bctx.drawImage(IMG.clouds, Math.round((cx + 420) % (VW + 180) - 90), 285, 130, 56);
       bctx.restore();
     }
 
-    // 6. Dynamic Day / Sunset / Starry Night Lightmap with real warm light pools!
+    // Dynamic Day / Sunset / Starry Night Lightmap
     const h = state.hour != null ? state.hour : 12;
     const built = state.unlocked_buildings || [];
+    const sites = layout.sites || {};
     let nightAlpha = 0;
-    let ambientRgb = '12, 20, 42';
 
     if (weather === 'rain') {
       bctx.fillStyle = 'rgba(30, 58, 95, 0.18)';
@@ -1233,7 +1470,6 @@
     }
 
     if (h >= 18.5 && h < 21.0) {
-      // Golden hour -> dusk transition
       const u = (h - 18.5) / 2.5;
       bctx.fillStyle = `rgba(194, 75, 22, ${0.08 + Math.sin(u * Math.PI) * 0.16})`;
       bctx.fillRect(0, 0, VW, VH);
@@ -1249,10 +1485,10 @@
 
     if (nightAlpha > 0.03) {
       lctx.clearRect(0, 0, VW, VH);
-      lctx.fillStyle = `rgba(${ambientRgb}, ${nightAlpha})`;
+      lctx.fillStyle = `rgba(12, 20, 42, ${nightAlpha})`;
       lctx.fillRect(0, 0, VW, VH);
 
-      const punchLight = (lx, ly, r, warmAlpha = 0.24) => {
+      const punchLight = (lx, ly, r, warmAlpha = 0.24, rgb = '253, 224, 71') => {
         lctx.save();
         lctx.globalCompositeOperation = 'destination-out';
         const g = lctx.createRadialGradient(lx, ly, 3, lx, ly, r);
@@ -1265,10 +1501,9 @@
         lctx.fill();
         lctx.restore();
 
-        // Warm amber halo on main buffer
         const wg = bctx.createRadialGradient(lx, ly, 2, lx, ly, r * 0.85);
-        wg.addColorStop(0, `rgba(253, 224, 71, ${warmAlpha * (nightAlpha / 0.56)})`);
-        wg.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        wg.addColorStop(0, `rgba(${rgb}, ${warmAlpha * (nightAlpha / 0.56)})`);
+        wg.addColorStop(1, `rgba(${rgb}, 0)`);
         bctx.fillStyle = wg;
         bctx.beginPath();
         bctx.arc(lx, ly, r * 0.85, 0, Math.PI * 2);
@@ -1276,27 +1511,29 @@
       };
 
       const flicker = Math.sin(t * 9) * 2;
-      // Starting cottage windows + bread oven + plaza campfire
-      punchLight(13.0 * TILE, 5.1 * TILE, 42);
-      punchLight(16.1 * TILE, 5.0 * TILE, 28 + flicker * 0.5);
-      punchLight(19.5 * TILE, 10.2 * TILE, 48 + flicker, 0.30);
+      const h1 = sites.house1 || [11, 3];
+      const ov = sites.oven || [15.2, 3.8];
+      const cf = sites.campfire || [19.5, 10.3];
+      punchLight((h1[0] + 2.0) * TILE, (h1[1] + 2.1) * TILE, 44);
+      punchLight((ov[0] + 0.9) * TILE, (ov[1] + 1.1) * TILE, 28 + flicker * 0.5);
+      punchLight(cf[0] * TILE, cf[1] * TILE, 50 + flicker, 0.30);
 
-      if (built.includes('house2')) punchLight(23.5 * TILE, 5.1 * TILE, 42);
-      if (built.includes('market')) punchLight(19.2 * TILE, 15.2 * TILE, 36);
-      if (built.includes('windmill')) punchLight(5.0 * TILE, 14.5 * TILE, 34);
-      if (built.includes('tower')) punchLight(18.5 * TILE, 1.4 * TILE, 38, 0.28);
-      if (built.includes('east_village')) punchLight(52 * TILE, 9 * TILE, 55);
-      if (built.includes('south_village')) punchLight(20 * TILE, 30 * TILE, 55);
-      if (built.includes('east_bakery')) punchLight(61 * TILE, 8 * TILE, 38);
-      if (built.includes('south_workshop')) punchLight(12 * TILE, 30 * TILE, 38);
-      if (built.includes('workshop')) {
-        punchLight(25.0 * TILE, 13.6 * TILE, 40);
-        LANTERNS.forEach(lt => punchLight((lt.tx + 0.5) * TILE, (lt.ty + 0.4) * TILE, 30, 0.22));
+      if (sites.portal) punchLight((sites.portal[0] + 2.0) * TILE, (sites.portal[1] + 1.8) * TILE, 36, 0.25, '56, 189, 248');
+      if (built.includes('house2') && sites.house2) punchLight((sites.house2[0] + 2.0) * TILE, (sites.house2[1] + 2.1) * TILE, 44);
+      if (built.includes('market') && sites.market) punchLight((sites.market[0] + 3.0) * TILE, (sites.market[1] + 1.4) * TILE, 38);
+      if (built.includes('windmill') && sites.windmill) punchLight((sites.windmill[0] + 1.5) * TILE, (sites.windmill[1] + 2.5) * TILE, 34);
+      if (built.includes('tower') && sites.tower) punchLight((sites.tower[0] + 1.5) * TILE, (sites.tower[1] + 0.4) * TILE, 42, 0.28);
+      if (built.includes('torii') && sites.torii) punchLight((sites.torii[0] + 1.5) * TILE, (sites.torii[1] + 1.0) * TILE, 34);
+      if (built.includes('wonder') && sites.wonder) punchLight((sites.wonder[0] + 2.0) * TILE, (sites.wonder[1] + 1.2) * TILE, 64, 0.34);
+      if (built.includes('east_village') && sites.east_village) punchLight((sites.east_village[0] + 3.0) * TILE, (sites.east_village[1] + 2.5) * TILE, 58);
+      if (built.includes('south_village') && sites.south_village) punchLight((sites.south_village[0] + 3.0) * TILE, (sites.south_village[1] + 2.5) * TILE, 58);
+      if (built.includes('workshop') && sites.workshop) {
+        punchLight((sites.workshop[0] + 2.0) * TILE, (sites.workshop[1] + 2.2) * TILE, 42);
+        getLanternPositions(layout, built).forEach(([ltx, lty]) => punchLight((ltx + 0.5) * TILE, (lty + 0.4) * TILE, 32, 0.22));
       }
 
       bctx.drawImage(lightBuf, 0, 0);
 
-      // Twinkling forest & river fireflies at night!
       fireflies.forEach(ff => {
         ff.x += Math.cos(t * 0.9 + ff.ph) * ff.sp * dt;
         ff.y += Math.sin(t * 1.2 + ff.ph) * ff.sp * dt;
@@ -1307,6 +1544,44 @@
     }
   }
 
+  function drawMinimap(rect, layout) {
+    if (!mctx || !minimapOpen || !snapshot || !layout) return;
+    const mw = miniCanvas.width, mh = miniCanvas.height;
+    mctx.imageSmoothingEnabled = false;
+    mctx.clearRect(0, 0, mw, mh);
+    mctx.drawImage(terrainBuf, 0, 0, mw, mh);
+
+    const sx = mw / VW, sy = mh / VH;
+    // Portal beacon on minimap
+    if (layout.tile_nodes?.portal) {
+      mctx.fillStyle = '#22d3ee';
+      mctx.fillRect(Math.round(layout.tile_nodes.portal[0] * TILE * sx) - 2, Math.round(layout.tile_nodes.portal[1] * TILE * sy) - 2, 4, 4);
+    }
+
+    // Villager & visitor dots on minimap
+    snapshot.npcs.forEach(n => {
+      const sm = smoothNpcs[n.npc_id] || { x: n.x * VW, y: n.y * VH };
+      const isForeign = n.origin_world_id && n.origin_world_id !== snapshot.world.world_id;
+      const isSel = n.npc_id === selectedNpcId;
+      mctx.fillStyle = isSel ? '#fde047' : (isForeign ? '#22d3ee' : (n.color || '#f8fafc'));
+      const r = isSel ? 3 : 2;
+      mctx.beginPath();
+      mctx.arc(sm.x * sx, sm.y * sy, r, 0, Math.PI * 2);
+      mctx.fill();
+    });
+
+    // Camera viewport rectangle when zoomed in
+    if (cam.zoom > 1.04) {
+      const vx0 = ((rect.leftPad - rect.x) / rect.scale) * sx;
+      const vy0 = ((rect.topPad - rect.y) / rect.scale) * sy;
+      const vw = (rect.availW / rect.scale) * sx;
+      const vh = (rect.availH / rect.scale) * sy;
+      mctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      mctx.lineWidth = 1;
+      mctx.strokeRect(vx0, vy0, vw, vh);
+    }
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.06, Math.max(0.008, (now - lastMs) * 0.001));
@@ -1314,19 +1589,33 @@
     const t = now * 0.001;
     if (!snapshot) return;
 
+    const layout = getLayout();
+    if (!layout) return;
     const st = snapshot.state;
     const built = st.unlocked_buildings || [];
 
-    drawWaterAndGroundFX(t, built, st.crop_stage || 0.4);
+    // Smooth camera tracking when Follow-Cam is active!
+    if (cam.followNpc && selectedNpcId && smoothNpcs[selectedNpcId]) {
+      const sm = smoothNpcs[selectedNpcId];
+      const { baseScale } = getStageMetrics();
+      if (cam.zoom < 1.45) cam.zoom = 1.65;
+      const scale = baseScale * cam.zoom;
+      const targetPanX = (VW * 0.5 - sm.x) * scale;
+      const targetPanY = (VH * 0.5 - sm.y) * scale;
+      cam.panX += (targetPanX - cam.panX) * (1 - Math.exp(-8 * dt));
+      cam.panY += (targetPanY - cam.panY) * (1 - Math.exp(-8 * dt));
+    }
 
-    const drawList = collectWorldObjects(t, dt, st);
+    drawWaterAndGroundFX(t, built, st.crop_stage || 0.4, layout);
+
+    const drawList = collectWorldObjects(t, dt, st, layout);
     const projected = [];
     snapshot.npcs.forEach((n, idx) => {
       const sm = smoothNpcs[n.npc_id] || { x: n.x * VW, y: n.y * VH };
       drawList.push({
         sortY: sm.y,
         draw: () => {
-          const updated = drawNpcSprite(n, idx, t, dt);
+          const updated = drawNpcSprite(n, idx, t, dt, layout);
           projected.push({ n, sm: updated });
         },
       });
@@ -1334,9 +1623,8 @@
 
     drawList.sort((a, b) => a.sortY - b.sortY);
     drawList.forEach(item => item.draw());
-    updateAndDrawFX(t, dt, st);
+    updateAndDrawFX(t, dt, st, layout);
 
-    // Blit seamless emerald pixel-art meadow margin + crisp pixel-art world buffer
     const rect = getScreenRect();
     ctx.imageSmoothingEnabled = false;
     if (IMG.floor.complete && IMG.floor.naturalWidth) {
@@ -1348,8 +1636,6 @@
           ctx.drawImage(IMG.floor, 11 * 16, 12 * 16, 16, 16, px, py, ts, ts);
         }
       }
-      // Subtle vignette tint on outer meadow border so the active valley pops
-      const st = snapshot.state;
       const h = st.hour != null ? st.hour : 12;
       const borderTint = (h >= 21 || h < 5.2) ? 'rgba(10, 18, 38, 0.62)'
         : (h >= 18.5 && h < 21) ? 'rgba(120, 48, 16, 0.22)'
@@ -1361,69 +1647,83 @@
       ctx.fillRect(0, 0, lastW, lastH);
     }
     ctx.drawImage(buf, Math.round(rect.x), Math.round(rect.y), Math.round(rect.w), Math.round(rect.h));
+    drawMinimap(rect, layout);
 
-    // Crisp vector UI overlays (Zone Signs, Villager Names, Speech Bubbles & Floating Rewards)
-    const signs = [
-      { label: '🪵 Bosque', tx: 5.2, ty: 1.7 },
-      { label: '🏠 Casa',   tx: 13.0, ty: 2.7 },
-      { label: 'Plaza',     tx: 19.5, ty: 8.5 },
-      { label: '🪨 Cantera',tx: 34.8, ty: 2.1 },
-    ];
+    // Dynamic Zone Signs driven by layout coordinates!
+    const sites = layout.sites || {};
+    const tn = layout.tile_nodes || {};
     const buildingLevel = base => 1 + built.filter(id => new RegExp(`^${base}_[0-9]+$`).test(id)).length;
-    if (built.includes('farm')) signs.push({ label: `🌾 Huerto Nv.${buildingLevel('farm')}`,  tx: 11.1, ty: 13.7 });
-    if (built.includes('market')) signs.push({ label: `🏪 Mercado Nv.${buildingLevel('market')}`, tx: 19.4, ty: 13.4 });
-    if (built.includes('house2')) signs.push({ label: '🏠 Posada', tx: 23.5, ty: 2.7 });
-    if (built.includes('windmill')) signs.push({ label: '⚙️ Molino', tx: 5.0, ty: 10.6 });
-    if (built.includes('workshop')) signs.push({ label: `⚒️ Forja Nv.${buildingLevel('workshop')}`, tx: 25.0, ty: 11.1 });
-    if (built.includes('tower')) signs.push({ label: '📡 Torre IoT', tx: 18.5, ty: 0.9 });
 
-    if (built.includes('east_village')) signs.push({ label: `🏘️ Aldea del Este Nv.${buildingLevel('east_village')}`, tx: 53, ty: 5.5 });
-    if (built.includes('south_village')) signs.push({ label: `🏘️ Aldea del Sur Nv.${buildingLevel('south_village')}`, tx: 21, ty: 26.5 });
+    const signs = [
+      { label: '🪵 Bosque',  tx: tn.forest[0] - 1.5, ty: Math.max(1.2, tn.forest[1] - 4.4) },
+      { label: '🏠 Casa',    tx: sites.house1[0] + 2.0, ty: sites.house1[1] - 0.3 },
+      { label: 'Plaza',      tx: tn.hub[0], ty: tn.hub[1] - 2.3 },
+      { label: '🌀 Portal',  tx: sites.portal[0] + 2.0, ty: sites.portal[1] - 0.3, cyan: Boolean(snapshot.travel?.enabled) },
+      { label: '🪨 Cantera', tx: sites.quarry[0] + 2.0, ty: Math.max(1.2, sites.quarry[1] - 0.3) },
+    ];
+    if (built.includes('farm')) signs.push({ label: `🌾 Huerto Nv.${buildingLevel('farm')}`, tx: sites.farm[0] + 2.7, ty: sites.farm[1] - 1.3 });
+    if (built.includes('market')) signs.push({ label: `🏪 Mercado Nv.${buildingLevel('market')}`, tx: sites.market[0] + 3.2, ty: sites.market[1] - 0.4 });
+    if (built.includes('house2')) signs.push({ label: '🏠 Posada', tx: sites.house2[0] + 2.0, ty: sites.house2[1] - 0.3 });
+    if (built.includes('windmill')) signs.push({ label: '⚙️ Molino', tx: sites.windmill[0] + 1.5, ty: sites.windmill[1] - 1.1 });
+    if (built.includes('workshop')) signs.push({ label: `⚒️ Forja Nv.${buildingLevel('workshop')}`, tx: sites.workshop[0] + 2.0, ty: sites.workshop[1] - 0.3 });
+    if (built.includes('tower')) signs.push({ label: '📡 Torre IoT', tx: sites.tower[0] + 1.5, ty: Math.max(0.8, sites.tower[1] - 0.4) });
+    if (built.includes('dock')) signs.push({ label: '🎣 Puerto', tx: sites.dock[0] + 1.0, ty: sites.dock[1] - 0.6 });
+    if (built.includes('torii')) signs.push({ label: '⛩️ Santuario', tx: sites.torii[0] + 1.5, ty: sites.torii[1] - 0.4 });
+    if (built.includes('wonder')) signs.push({ label: '✨ Maravilla', tx: sites.wonder[0] + 2.0, ty: sites.wonder[1] - 0.8, gold: true });
+    if (built.includes('east_village')) signs.push({ label: `🏘️ Aldea Este Nv.${buildingLevel('east_village')}`, tx: sites.east_village[0] + 4.0, ty: sites.east_village[1] - 0.5 });
+    if (built.includes('south_village')) signs.push({ label: `🏘️ Aldea Sur Nv.${buildingLevel('south_village')}`, tx: sites.south_village[0] + 4.0, ty: sites.south_village[1] - 0.5 });
 
     const nxt = st.next_building;
     const bProg = nxt && (st.build_progress || {})[nxt.id];
     if (nxt && bProg > 0) {
-      const bPos = { farm:[11.1,14.5], well:[16.2,7.8], market:[19.3,13.8], house2:[23.5,2.8], windmill:[5.0,12.0], workshop:[25.0,11.4], tower:[18.5,1.8], east_village:[52,5.5], south_village:[20,26.5], east_bakery:[60,5], south_farm:[26,29], east_market:[51,13], south_workshop:[12,27] }[nxt.id] || {farm:[11.1,14.5], market:[19.3,13.8], workshop:[25,11.4] , east_village:[52,5.5], south_village:[20,26.5]}[nxt.base];
-      if (bPos) signs.push({ label: `🏗️ ${nxt.name} ${Math.round(bProg * 100)}%`, tx: bPos[0], ty: bPos[1], gold: true });
+      const sk = sites[nxt.id] ? nxt.id : nxt.base;
+      const anc = sites[sk];
+      if (anc && anc.length === 2) {
+        signs.push({ label: `🏗️ ${nxt.name} ${Math.round(bProg * 100)}%`, tx: anc[0] + 2.0, ty: anc[1] - 0.6, gold: true });
+      }
     }
 
-    ctx.font = '700 10.5px -apple-system, sans-serif';
+    ctx.font = '700 10px -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     signs.forEach(s => {
       const sx = rect.x + s.tx * TILE * rect.scale;
       const sy = rect.y + s.ty * TILE * rect.scale;
-      const sw = ctx.measureText(s.label).width + 12;
-      ctx.fillStyle = s.gold ? 'rgba(69, 26, 3, 0.9)' : 'rgba(15, 23, 42, 0.76)';
-      ctx.strokeStyle = s.gold ? 'rgba(251, 191, 36, 0.85)' : 'rgba(255, 255, 255, 0.22)';
+      const sw = ctx.measureText(s.label).width + 11;
+      ctx.fillStyle = s.gold ? 'rgba(69, 26, 3, 0.9)' : (s.cyan ? 'rgba(8, 51, 68, 0.9)' : 'rgba(15, 23, 42, 0.76)');
+      ctx.strokeStyle = s.gold ? 'rgba(251, 191, 36, 0.85)' : (s.cyan ? 'rgba(34, 211, 238, 0.75)' : 'rgba(255, 255, 255, 0.22)');
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(sx - sw / 2, sy - 8, sw, 16, 5);
+      ctx.roundRect(sx - sw / 2, sy - 7.5, sw, 15, 5);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = s.gold ? '#fde68a' : '#f1f5f9';
+      ctx.fillStyle = s.gold ? '#fde68a' : (s.cyan ? '#a5f3fc' : '#f1f5f9');
       ctx.fillText(s.label, sx, sy + 0.5);
     });
 
+    // Villager Nameplates, Rank Emblems, Origin Badges & Speech Bubbles
     projected.forEach(({ n, sm }) => {
       const sx = rect.x + sm.x * rect.scale;
       const sy = rect.y + sm.y * rect.scale;
       const headY = sy - 15.5 * rect.scale;
       const isSel = n.npc_id === selectedNpcId;
+      const origin = n.origin_world_id || snapshot.world.world_id;
+      const isForeign = origin !== snapshot.world.world_id;
+      const rankPrefix = (n.rank_tier || 0) >= 2 ? `${n.rank_badge} ` : '';
+      const label = isForeign ? `🌍 ${rankPrefix}${n.name} · ${origin}` : `${rankPrefix}${n.name}`;
 
-      ctx.font = '800 11px -apple-system, sans-serif';
-      const nw = ctx.measureText(n.name).width + 12;
-      ctx.fillStyle = isSel ? 'rgba(120, 53, 15, 0.92)' : 'rgba(2, 6, 23, 0.82)';
-      ctx.strokeStyle = isSel ? '#fbbf24' : 'rgba(255,255,255,0.14)';
+      ctx.font = '800 10.5px -apple-system, sans-serif';
+      const nw = ctx.measureText(label).width + 12;
+      ctx.fillStyle = isSel ? 'rgba(120, 53, 15, 0.94)' : (isForeign ? 'rgba(8, 51, 68, 0.92)' : 'rgba(2, 6, 23, 0.82)');
+      ctx.strokeStyle = isSel ? '#fbbf24' : (isForeign ? '#22d3ee' : 'rgba(255,255,255,0.14)');
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(sx - nw / 2, sy + 5, nw, 16, 6);
+      ctx.roundRect(sx - nw / 2, sy + 4, nw, 15.5, 6);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = isSel ? '#fef3c7' : '#f8fafc';
-      ctx.fillText(n.name, sx, sy + 13.5);
+      ctx.fillStyle = isSel ? '#fef3c7' : (isForeign ? '#cffafe' : '#f8fafc');
+      ctx.fillText(label, sx, sy + 12.2);
 
-      // Floating reward popup (+4 🪵, ⭐ Nivel 2, etc.)
       if (n.reward_ticks > 0 && n.reward_text) {
         const lift = (24 - Math.min(24, n.reward_ticks)) * 1.1;
         ctx.font = '800 12px -apple-system, sans-serif';
@@ -1438,6 +1738,7 @@
         : n.current_action === 'chop' ? '🪓'
         : n.current_action === 'mine' ? '⛏️'
         : n.current_action === 'farm' ? '🌾'
+        : n.current_action === 'fish' ? '🎣'
         : n.current_action === 'build' ? '🏗️'
         : n.current_action === 'trade' ? '🪙'
         : (n.boost_ticks > 0 ? '⚡' : (n.slow ? '😩' : ''));
@@ -1478,7 +1779,6 @@
   }
   requestAnimationFrame(frame);
 
-  // API helpers
   async function sendNpcCmd(npcId, command = 'greet', task = null, sx = null, sy = null) {
     if (sx != null) ripples.push({ x: sx, y: sy, r: 8, a: 0.95 });
     try {
@@ -1502,7 +1802,24 @@
     } catch {}
   }
 
-  // Mouse pan, wheel zoom, and click-to-select/greet villager
+  async function startTravelTo(npcId, destination) {
+    if (!npcId || !destination) return;
+    try {
+      const response = await fetch(`/api/npcs/${encodeURIComponent(npcId)}/travel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ destination }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        alert(error.detail || 'No se ha podido iniciar el viaje');
+      }
+    } catch {
+      alert('No se puede contactar con la aldea');
+    }
+  }
+
+  // Mouse pan, wheel zoom, minimap click-to-pan, and click-to-select villager
   canvas.addEventListener('mousedown', e => {
     cam.dragging = true;
     cam.dragMoved = false;
@@ -1515,7 +1832,13 @@
     if (!cam.dragging) return;
     const dx = e.clientX - cam.sx;
     const dy = e.clientY - cam.sy;
-    if (Math.hypot(dx, dy) > 5) cam.dragMoved = true;
+    if (Math.hypot(dx, dy) > 5) {
+      cam.dragMoved = true;
+      if (cam.followNpc) {
+        cam.followNpc = false;
+        document.getElementById('btnFollow').classList.remove('active');
+      }
+    }
     cam.panX = cam.spx + dx;
     cam.panY = cam.spy + dy;
   });
@@ -1538,31 +1861,81 @@
     }
   });
   canvas.addEventListener('dblclick', () => {
-    cam.zoom = 1.0; cam.panX = 0; cam.panY = 0;
+    cam.zoom = 1.0; cam.panX = 0; cam.panY = 0; cam.followNpc = false;
+    document.getElementById('btnFollow').classList.remove('active');
   });
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    cam.zoom = Math.max(1.0, Math.min(2.6, cam.zoom * factor));
+    cam.zoom = Math.max(1.0, Math.min(2.8, cam.zoom * factor));
   }, { passive: false });
 
-  document.getElementById('btnZoomIn').onclick = () => { cam.zoom = Math.min(2.6, cam.zoom * 1.2); };
+  if (miniCanvas) {
+    miniCanvas.addEventListener('click', e => {
+      const r = miniCanvas.getBoundingClientRect();
+      const ux = (e.clientX - r.left) / r.width;
+      const uy = (e.clientY - r.top) / r.height;
+      cam.followNpc = false;
+      document.getElementById('btnFollow').classList.remove('active');
+      if (cam.zoom < 1.35) cam.zoom = 1.55;
+      const { baseScale } = getStageMetrics();
+      const scale = baseScale * cam.zoom;
+      cam.panX = (0.5 - ux) * VW * scale;
+      cam.panY = (0.5 - uy) * VH * scale;
+    });
+  }
+
+  document.getElementById('btnZoomIn').onclick = () => { cam.zoom = Math.min(2.8, cam.zoom * 1.2); };
   document.getElementById('btnZoomOut').onclick = () => { cam.zoom = Math.max(1.0, cam.zoom / 1.2); };
-  document.getElementById('btnZoomReset').onclick = () => { cam.zoom = 1.0; cam.panX = 0; cam.panY = 0; };
+  document.getElementById('btnZoomReset').onclick = () => {
+    cam.zoom = 1.0; cam.panX = 0; cam.panY = 0; cam.followNpc = false;
+    document.getElementById('btnFollow').classList.remove('active');
+  };
+  document.getElementById('btnMinimap').onclick = () => {
+    minimapOpen = !minimapOpen;
+    document.getElementById('minimapWrap').classList.toggle('hidden', !minimapOpen);
+    document.getElementById('btnMinimap').classList.toggle('active', minimapOpen);
+  };
+  document.getElementById('btnFollow').onclick = () => {
+    cam.followNpc = !cam.followNpc;
+    document.getElementById('btnFollow').classList.toggle('active', cam.followNpc);
+  };
 
   function updateHud(data) {
+    const layout = data.world.layout || getLayout();
+    const sites = layout?.sites || {};
     const built = data.state.unlocked_buildings || [];
+
     if (prevUnlocked !== null && built.length > prevUnlocked.length) {
-      // Inauguration celebration FX!
       const newId = built.find(id => !prevUnlocked.includes(id));
-      const bPos = { farm:[11.1,16.2], well:[16.2,9.2], market:[19.3,15.2], house2:[23.5,4.8], windmill:[5.0,14.2], workshop:[25.0,13.4], tower:[18.5,3.8] }[newId] || [19.5, 10.6];
-      ringBursts.push({ x: bPos[0] * TILE, y: bPos[1] * TILE, t: 0, dur: 0.75 });
-      spawnBurst(bPos[0] * TILE, bPos[1] * TILE - 10, 'gold', 24);
+      const baseKey = sites[newId] ? newId : (newId || '').replace(/_[0-9]+$/, '');
+      const bPos = sites[baseKey] || layout?.tile_nodes?.hub || [19.5, 10.6];
+      ringBursts.push({ x: (bPos[0] + 1.5) * TILE, y: (bPos[1] + 1.5) * TILE, t: 0, dur: 0.75 });
+      spawnBurst((bPos[0] + 1.5) * TILE, (bPos[1] + 1.0) * TILE, 'gold', 24);
       SFX.fanfare();
     }
     prevUnlocked = built.slice();
 
-    // Radio wave burst when new external stimulus arrives
+    // Trigger cinematic Portal departure & arrival beams!
+    (data.travel?.transits || []).forEach(tr => {
+      if (seenTransits.has(tr.id)) return;
+      seenTransits.add(tr.id);
+      const px = tr.portal_x * VW, py = tr.portal_y * VH;
+      portalAnimations.push({
+        kind: tr.kind,
+        sprite: tr.sprite,
+        fromX: tr.from_x * VW,
+        fromY: tr.from_y * VH,
+        portalX: px,
+        portalY: py,
+        t: 0,
+        dur: tr.kind === 'depart' ? 1.25 : 0.95,
+      });
+      ringBursts.push({ x: px, y: py, t: 0, dur: 0.85 });
+      spawnBurst(px, py - 8, 'portal', 18);
+      SFX.portal();
+    });
+
     const banner = data.state.stimulus_banner;
     const toast = document.getElementById('stimToast');
     if (banner) {
@@ -1570,7 +1943,8 @@
       document.getElementById('stimToastText').textContent = banner.message;
       if (banner.ts !== lastStimTs) {
         lastStimTs = banner.ts;
-        const origin = built.includes('tower') ? [18.5 * TILE, 2.2 * TILE] : [19.5 * TILE, 10.4 * TILE];
+        const tw = sites.tower || layout?.tile_nodes?.hub || [19.5, 10.4];
+        const origin = built.includes('tower') ? [(tw[0] + 1.5) * TILE, (tw[1] + 1.0) * TILE] : [tw[0] * TILE, tw[1] * TILE];
         radioWaves.push({ x: origin[0], y: origin[1], r: 6, a: 0.95 });
         radioWaves.push({ x: origin[0], y: origin[1], r: 1, a: 0.7 });
         SFX.webhook();
@@ -1584,6 +1958,14 @@
 
     document.title = data.world.name;
     document.getElementById('worldName').textContent = data.world.name;
+
+    const era = data.state.era || { icon: '🌱', name: 'Asentamiento', tier: 1 };
+    document.getElementById('eraBadge').textContent = `${era.icon} Era ${era.tier} · ${era.name}`;
+    const archLbl = data.world.archetype_label && data.world.layout?.mode === 'procedural'
+      ? ` · ${data.world.archetype_label}`
+      : '';
+    document.getElementById('biomeBadge').textContent = `${data.world.biome_label || 'Valle Esmeralda'}${archLbl}`;
+
     const h = data.state.hour != null ? data.state.hour : 12;
     const skyIcon = data.state.weather === 'rain' ? '🌧️'
       : data.state.weather === 'festival' ? '🌸'
@@ -1617,17 +1999,37 @@
     });
 
     // Update Selected Villager RPG Inspector
-    const sel = data.npcs.find(n => n.npc_id === selectedNpcId) || data.npcs[0];
+    if (!data.npcs.some(n => n.npc_id === selectedNpcId)) selectedNpcId = data.npcs[0]?.npc_id || null;
+    const sel = data.npcs.find(n => n.npc_id === selectedNpcId);
+    const travel = data.travel || { enabled: false, peers: [], away: [] };
+
     if (sel) {
       const sprKey = sel.sprite || DEFAULT_SPRITE_ORDER[sel.slot % DEFAULT_SPRITE_ORDER.length];
       const faceSrc = `/static/assets/chars/${sprKey}_face.png`;
       const faceEl = document.getElementById('inspFace');
       if (!faceEl.src.endsWith(faceSrc)) faceEl.src = faceSrc;
+
+      const isForeign = sel.origin_world_id && sel.origin_world_id !== data.world.world_id;
+      const pBox = document.getElementById('inspPortraitBox');
+      pBox.className = 'portrait-box' + (isForeign ? ' visitor' : ((sel.rank_tier || 0) >= 4 ? ' legend' : ''));
+
       document.getElementById('inspLevel').textContent = `Nv.${sel.level || 1}`;
       document.getElementById('inspName').textContent = sel.name;
       document.getElementById('inspCoins').textContent = `${sel.credits} 🪙`;
+      document.getElementById('inspRank').textContent = sel.rank_title || '🌱 Aprendiz';
       document.getElementById('inspRole').textContent = sel.role;
+
+      const trips = sel.trips_count || 0;
+      const visited = (sel.visited_worlds || []).join(', ');
+      const originTxt = `Origen: ${sel.origin_world_id || data.world.world_id}` + (trips > 0 ? ` · 🌍 ${trips} viaje${trips > 1 ? 's' : ''}` : '');
+      document.getElementById('inspOrigin').textContent = originTxt;
+      document.getElementById('inspOrigin').title = visited ? `Mundos visitados: ${visited}` : originTxt;
       document.getElementById('inspTask').textContent = sel.task_label || sel.role;
+
+      const petLabel = sel.pet ? ` · Mascota fiel activa 🐾` : '';
+      document.getElementById('inspSubInfo').textContent = isForeign
+        ? `Embajador de ${sel.origin_world_id} (+45% XP cultural en esta aldea)${petLabel}`
+        : `Ánimo <35%: busca charlar y trabaja más despacio.${petLabel}`;
 
       const progWrap = document.getElementById('inspProgWrap');
       if (sel.working && sel.action_progress > 0) {
@@ -1638,28 +2040,64 @@
       }
 
       const sk = sel.skills || {};
+      const topSk = sel.top_skill || 'tala';
       document.getElementById('inspSkills').innerHTML = [
-        ['🪓', 'Tala', sk.tala || 1],
-        ['⛏️', 'Cant', sk.canteria || 1],
-        ['🌾', 'Agri', sk.agricultura || 1],
-        ['🪙', 'Com', sk.comercio || 1],
-        ['🏗️', 'Obra', sk.construccion || 1],
-      ].map(([ic, lb, lv]) => `<div class="sk-chip" title="${lb} nivel ${lv}"><span>${ic}</span>Nv.${lv}</div>`).join('');
+        ['🪓', 'tala', 'Tala', sk.tala || 1],
+        ['⛏️', 'canteria', 'Cant', sk.canteria || 1],
+        ['🌾', 'agricultura', 'Agri', sk.agricultura || 1],
+        ['🎣', 'pesca', 'Pesca', sk.pesca || 1],
+        ['🪙', 'comercio', 'Com', sk.comercio || 1],
+        ['🏗️', 'construccion', 'Obra', sk.construccion || 1],
+      ].map(([ic, key, lb, lv]) => `<div class="sk-chip ${key === topSk ? 'top' : ''}" title="${lb} nivel ${lv}"><span>${ic}</span>Nv.${lv}</div>`).join('');
+
+      const btnHome = document.getElementById('btnReturnHome');
+      if (isForeign && travel.enabled && travel.peers.includes(sel.origin_world_id)) {
+        btnHome.style.display = 'inline-block';
+        btnHome.textContent = `🏠 ${sel.origin_world_id}`;
+        btnHome.onclick = () => startTravelTo(sel.npc_id, sel.origin_world_id);
+      } else {
+        btnHome.style.display = 'none';
+      }
     }
 
+    document.getElementById('travelControls').style.display = travel.enabled ? 'flex' : 'none';
+    const destination = document.getElementById('travelDestination');
+    const currentDestination = destination.value;
+    if (JSON.stringify([...destination.options].map(option => option.value)) !== JSON.stringify(travel.peers)) {
+      destination.replaceChildren(...travel.peers.map(peer => {
+        const option = document.createElement('option');
+        option.value = peer;
+        option.textContent = peer;
+        return option;
+      }));
+      if (travel.peers.includes(currentDestination)) destination.value = currentDestination;
+    }
+    const awayStatus = travel.away.map(item =>
+      `🌀 ${item.name} (${item.origin_world_id}): ${item.status === 'outgoing' ? 'cruzando hacia' : 'en'} ${item.destination}`
+    );
+    const strandedStatus = (travel.stranded || []).map(item =>
+      `⚠️ ${item.name}: sin conexión con ${item.origin_world_id}`
+    );
+    document.getElementById('travelStatus').textContent = [...awayStatus, ...strandedStatus].join(' | ');
+
     // Villager Roster
-    document.getElementById('npcList').innerHTML = data.npcs.map(n => `
-      <div class="npc-row ${n.npc_id === selectedNpcId ? 'selected' : ''}" data-npc="${n.npc_id}">
+    document.getElementById('npcList').innerHTML = data.npcs.map(n => {
+      const origin = n.origin_world_id || data.world.world_id;
+      const isForeign = origin !== data.world.world_id;
+      const badge = (n.rank_tier || 0) >= 2 ? `${n.rank_badge} ` : '';
+      return `
+      <div class="npc-row ${n.npc_id === selectedNpcId ? 'selected' : ''} ${isForeign ? 'visitor' : ''}" data-npc="${escapeHtml(n.npc_id)}">
         <div class="npc-row-top">
-          <span class="npc-name"><i class="npc-dot" style="background:${n.color}"></i>${n.name} <small style="color:#94a3b8">Nv.${n.level || 1}</small></span>
-          <span style="font-size:10.5px;color:#cbd5e1">${n.task_label || n.role}</span>
+          <span class="npc-name"><i class="npc-dot" style="background:${/^#[0-9a-f]{6}$/i.test(n.color) ? n.color : '#94a3b8'}"></i>${badge}${escapeHtml(n.name)} <small style="color:${isForeign ? '#67e8f9' : '#94a3b8'}">· ${escapeHtml(origin)} · Nv.${Number(n.level) || 1}</small></span>
+          <span style="font-size:10px;color:#cbd5e1">${escapeHtml(n.task_label || n.role)}</span>
         </div>
         <div class="npc-mini-bars">
           <div title="Hambre ${Math.round(n.hunger)}%"><div class="mini-bar-label"><span>Hambre</span><span>${Math.round(n.hunger)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.hunger)}%;background:#f59e0b"></div></div></div>
           <div title="Energía ${Math.round(n.energy)}%"><div class="mini-bar-label"><span>Energía</span><span>${Math.round(n.energy)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.energy)}%;background:#38bdf8"></div></div></div>
-          <div title="Ánimo ${Math.round(n.mood)}%. Trabajar lo reduce; charlar, comer y descansar lo recuperan. Por debajo de 35%, busca charlar y trabaja más despacio."><div class="mini-bar-label"><span>Ánimo</span><span>${Math.round(n.mood)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.mood)}%;background:#22c55e"></div></div></div>
+          <div title="Ánimo ${Math.round(n.mood)}%"><div class="mini-bar-label"><span>Ánimo</span><span>${Math.round(n.mood)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.mood)}%;background:#22c55e"></div></div></div>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
 
     document.querySelectorAll('.npc-row').forEach(row => {
       row.onclick = () => {
@@ -1668,7 +2106,6 @@
       };
     });
 
-    // 7-Building Age of Empires Tech Strip
     const allB = [...(data.state.all_buildings || [])];
     if (nb && !allB.some(b => b.id === nb.id)) allB.push(nb);
     document.getElementById('buildCountLbl').textContent = `${built.length} construidos`;
@@ -1676,17 +2113,19 @@
       const isDone = built.includes(b.id);
       const isNext = nb && nb.id === b.id;
       const cls = isDone ? 'done' : (isNext ? 'next' : '');
-      return `<div class="b-pip ${cls}" title="${b.name} (${b.wood}🪵 ${b.stone}🪨) · ${b.bonus}">${BUILD_ICONS[b.id] || BUILD_ICONS[b.base] || '🏗️'}${b.base && /_[0-9]+$/.test(b.id) ? `<small>${b.level || 2}</small>` : ''}</div>`;
+      return `<div class="b-pip ${cls}" title="${escapeHtml(b.name)} (${b.wood}🪵 ${b.stone}🪨) · ${escapeHtml(b.bonus)}">${BUILD_ICONS[b.id] || BUILD_ICONS[b.base] || '🏗️'}${b.base && /_[0-9]+$/.test(b.id) ? `<small>${b.level || 2}</small>` : ''}</div>`;
     }).join('');
 
-    // Recent DB Events
     document.getElementById('eventList').innerHTML = (data.events || []).map(ev =>
-      `<div class="ev-item ${ev.action}">${ev.emoji} ${ev.message || ev.action}</div>`
+      `<div class="ev-item ${escapeHtml(ev.action)}">${escapeHtml(ev.emoji)} ${escapeHtml(ev.message || ev.action)}</div>`
     ).join('');
   }
 
-  // Inspector & Top HUD Button bindings
-  document.querySelectorAll('.act-btn').forEach(btn => {
+  document.getElementById('btnTravel').onclick = () => {
+    if (!selectedNpcId) return;
+    startTravelTo(selectedNpcId, document.getElementById('travelDestination').value);
+  };
+  document.querySelectorAll('.act-btn[data-cmd]').forEach(btn => {
     btn.onclick = () => { if (selectedNpcId) sendNpcCmd(selectedNpcId, btn.dataset.cmd); };
   });
   document.querySelectorAll('.ord-btn').forEach(btn => {
@@ -1739,7 +2178,6 @@
     document.getElementById('btnToggleSide').textContent = collapsed ? '◂' : '▸';
   };
 
-  // Live SQL Telemetry Drawer
   async function refreshSql() {
     if (!sqlOpen) return;
     if (activeSqlTab === 'webhook') {
@@ -1777,8 +2215,8 @@
         return;
       }
       const cols = Object.keys(rows[0]);
-      const ths = cols.map(c => `<th>${c}</th>`).join('');
-      const trs = rows.map(r => `<tr>${cols.map(c => `<td title="${String(r[c] ?? '').replace(/"/g, '&quot;')}">${r[c] ?? 'NULL'}</td>`).join('')}</tr>`).join('');
+      const ths = cols.map(c => `<th>${escapeHtml(c)}</th>`).join('');
+      const trs = rows.map(r => `<tr>${cols.map(c => `<td title="${escapeHtml(r[c] ?? '')}">${escapeHtml(r[c] ?? 'NULL')}</td>`).join('')}</tr>`).join('');
       document.getElementById('sqlTableWrap').innerHTML = `<table class="sql-tbl"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
     } catch {}
   }
@@ -1805,14 +2243,54 @@
     };
   });
 
-  function connect() {
+  let lastPacketMs = performance.now();
+  let activeEs = null;
+
+  function setConnOnline(online) {
     const dot = document.getElementById('connDot');
+    const banner = document.getElementById('connBanner');
+    if (dot) dot.classList.toggle('off', !online);
+    if (banner) banner.style.display = online ? 'none' : 'flex';
+  }
+
+  function connect() {
+    if (activeEs) {
+      try { activeEs.close(); } catch {}
+    }
     const es = new EventSource('/events');
-    es.onopen = () => dot.classList.remove('off');
-    es.onmessage = ev => {
-      try { updateHud(JSON.parse(ev.data)); } catch {}
+    activeEs = es;
+    es.onopen = () => {
+      lastPacketMs = performance.now();
+      setConnOnline(true);
     };
-    es.onerror = () => { dot.classList.add('off'); };
+    es.onmessage = ev => {
+      lastPacketMs = performance.now();
+      setConnOnline(true);
+      try { updateHud(JSON.parse(ev.data)); } catch (err) { console.error('HUD update error:', err); }
+    };
+    es.onerror = () => {
+      setConnOnline(false);
+    };
   }
   connect();
+
+  // Watchdog: if SSE drops (e.g. VM IP/network interruption), show live warning banner,
+  // poll /api/state as fallback, and re-open EventSource automatically when reachable!
+  setInterval(async () => {
+    const stale = performance.now() - lastPacketMs > 4500;
+    if (!stale) return;
+    setConnOnline(false);
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        lastPacketMs = performance.now();
+        setConnOnline(true);
+        updateHud(data);
+        if (!activeEs || activeEs.readyState === EventSource.CLOSED) connect();
+      }
+    } catch {
+      if (activeEs && activeEs.readyState === EventSource.CLOSED) connect();
+    }
+  }, 2200);
 })();

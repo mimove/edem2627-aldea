@@ -6,10 +6,11 @@ Al terminar podrás explicar qué hace cada contenedor, arrancar una aplicación
 
 ## 1. Preparar el entorno
 
-Necesitas Git y Docker con Compose. Instala y arranca [Docker Desktop](https://docs.docker.com/desktop/) (Windows, macOS o Linux), o un Docker Engine con el complemento Compose. Comprueba en una terminal:
+Necesitas Git, Python 3 y Docker con Compose. Instala y arranca [Docker Desktop](https://docs.docker.com/desktop/) (Windows, macOS o Linux), o un Docker Engine con el complemento Compose. Comprueba en una terminal:
 
 ```bash
 git --version
+python3 --version
 docker --version
 docker compose version
 docker info
@@ -26,6 +27,22 @@ cd edem2627-aldea
 
 Para realizar esta práctica no necesitas crear un fork ni abrir una PR. Si más adelante quieres aportar una mejora, el README explica el flujo voluntario de contribución.
 
+Genera la configuración inicial de tu aldea con un identificador distinto al de tus compañeros:
+
+```bash
+python3 tools/create_world.py --world-id aldea-ana --name "Aldea de Ana" --seed clase-ana --output world-local.json
+```
+
+En Windows, si `python3` no está disponible, utiliza `py -3`. La semilla genera de forma determinista un **mundo procedural propio**: bioma y paleta estacional, trazado serpenteante del río con cascada y lagos, puentes, red de caminos, ubicación de distritos y bosques, además de los nombres españoles, oficios y aspecto de tus habitantes. Si repites la misma semilla obtendrás exactamente el mismo mapa y los mismos personajes; cambia la semilla para descubrir otra geografía. Todo queda guardado en `world-local.json` para que no cambie al reiniciar. El comando no sobrescribe un archivo existente.
+
+Crea un archivo `.env` en el directorio del repositorio con esta línea:
+
+```dotenv
+WORLD_FILE=./world-local.json
+```
+
+Compose leerá este archivo y montará tu configuración en el contenedor. Tanto `.env` como `world-local.json` están ignorados por Git. En la siguiente práctica añadirás al mismo `.env` la dirección de la otra aldea y una credencial de laboratorio.
+
 ## 2. Levantar la aldea
 
 Dentro de la carpeta que contiene `docker-compose.yml`:
@@ -38,7 +55,7 @@ docker compose logs --tail=40 app
 
 Abre [http://localhost:8000](http://localhost:8000). Espera a que aparezca **POSTGRES** en la parte superior: indica que la aplicación ha conectado con PostgreSQL. `app` ejecuta FastAPI y sirve el juego; `db` ejecuta PostgreSQL 17; el volumen conserva los datos al parar los contenedores. El navegador recibe el estado mediante SSE.
 
-Observa a los aldeanos: cultivan, talan, construyen, comen y descansan. Selecciona uno y comprueba su hambre, energía y ánimo; pulsa **Saludar** o **Ración** y mira qué cambia. Las raciones necesitan comida de la reserva. Puedes cambiar la velocidad con `1×` y pausar la simulación.
+Observa a los aldeanos: cultivan, talan, pican piedra, pescan al desbloquear el embarcadero, construyen nuevos monumentos a medida que la aldea avanza de **Era**, comen y descansan. Selecciona uno y comprueba su hambre, energía, ánimo y rango; pulsa **Saludar**, **Ración** o **🎯 Seguir** (y usa el minimapa **🗺️** abajo a la izquierda) para seguir su recorrido. Las raciones necesitan comida de la reserva. Puedes cambiar la velocidad con `1×`–`8×` y pausar la simulación.
 
 **Comprueba:** ¿qué servicio atiende el puerto 8000? ¿Qué servicio guarda las tablas? ¿Qué diferencia hay entre una imagen, un contenedor y un volumen?
 

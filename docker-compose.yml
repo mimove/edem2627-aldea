@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-edem}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-edem_dev_pass}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
@@ -27,10 +27,13 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-edem}:${POSTGRES_PASSWORD:-edem_dev_pass}@db:5432/${POSTGRES_DB:-edem_world}
       WORLD_CONFIG: /app/world.json
       TICK_SECONDS: "0.14"
+      TRAVEL_PEERS: ${TRAVEL_PEERS:-}
+      TRAVEL_TOKEN: ${TRAVEL_TOKEN:-}
+      TRAVEL_STRANDED_SECONDS: ${TRAVEL_STRANDED_SECONDS:-300}
     ports:
       - "8000:8000"
     volumes:
-      - ./world.json:/app/world.json:ro
+      - ${WORLD_FILE:-./world.json}:/app/world.json:ro
 
 volumes:
   pgdata:
