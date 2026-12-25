@@ -1,0 +1,17 @@
+{
+  "world_id": "aldea-valle-01",
+  "name": "Aldea del Valle · EDEM",
+  "theme": "village",
+  "season": "spring",
+  "starting_resources": {
+    "wood": 6,
+    "stone": 4,
+    "food": 16
+  },
+  "npcs": [
+    { "id": "npc_1", "name": "Lucía",  "role": "Panadera",    "color": "#38bdf8", "sprite": "woman" },
+    { "id": "npc_2", "name": "Mateo",  "role": "Carpintero",  "color": "#f59e0b", "sprite": "hunter" },
+    { "id": "npc_3", "name": "Sofía",  "role": "Agricultora", "color": "#34d399", "sprite": "villager3" },
+    { "id": "npc_4", "name": "Carlos", "role": "Comerciante", "color": "#fb7185", "sprite": "noble" }
+  ]
+}

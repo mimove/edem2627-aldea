@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aldea del Valle · EDEM E2E</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <canvas id="worldCanvas"></canvas>
+
+  <!-- TOP HUD -->
+  <header class="hud-top" id="hudTop">
+    <div class="hud-title-box">
+      <div class="hud-dot" id="connDot" title="Conexión SSE en tiempo real"></div>
+      <div class="title-texts">
+        <h1 id="worldName">Aldea del Valle</h1>
+        <div class="hud-meta">
+          <span id="dayBadge" class="meta-clock">Día 1 · 08:30 ☀</span>
+          <span id="dbBadge" class="db-badge">postgres</span>
+          <span id="evCountBadge" class="ev-badge" title="Eventos persistidos">0 ev</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="res-bar">
+      <span class="res-pill" title="Madera (Bosque)">🪵 <strong id="resWood">0</strong></span>
+      <span class="res-pill" title="Piedra (Cantera)">🪨 <strong id="resStone">0</strong></span>
+      <span class="res-pill" title="Comida (Huerto)">🌾 <strong id="resFood">0</strong></span>
+      <span class="res-pill next-up" id="nextBuildPill" title="Progresión Age of Empires">🏗️ —</span>
+    </div>
+
+    <div class="hud-actions">
+      <div class="stim-group" title="Disparar estímulo externo (POST /api/stimulus)">
+        <button class="hud-btn stim-btn" data-stim="sun" title="Cielo despejado">☀</button>
+        <button class="hud-btn stim-btn" data-stim="rain" title="Tormenta de lluvia (cultivos ×2)">🌧</button>
+        <button class="hud-btn stim-btn" data-stim="festival" title="Festival del Valle (+20 ánimo)">🌸</button>
+        <button class="hud-btn stim-btn" data-stim="supply" title="Enviar cofre Cloud de suministros">📦</button>
+      </div>
+      <button class="hud-btn sql-btn" id="btnSql" title="Ver tablas PostgreSQL y consultas SQL en vivo">🗄️ SQL</button>
+      <button class="hud-btn" id="btnSpeed" title="Velocidad del mundo (1× / 2× / 4× / 8×)">1×</button>
+      <button class="hud-btn" id="btnPause" title="Pausar / reanudar simulación">⏸</button>
+      <button class="hud-btn" id="btnAudio" title="Efectos de sonido retro 16-bit (Web Audio)">🔇</button>
+      <button class="hud-btn" id="btnReset" title="Reiniciar aldea a Día 1 (1 sola casa)">↺</button>
+      <button class="hud-btn" id="btnToggleSide" title="Mostrar / ocultar panel lateral">▸</button>
+    </div>
+  </header>
+
+  <!-- LIVE WEBHOOK / IOT TOAST BANNER -->
+  <div class="stim-toast" id="stimToast" style="display:none">
+    <span class="stim-pulse"></span>
+    <span id="stimToastText">📡 Señal recibida</span>
+  </div>
+
+  <!-- FLOATING CAMERA CONTROLS -->
+  <div class="cam-controls">
+    <button class="cam-btn" id="btnZoomIn" title="Acercar (rueda ratón)">＋</button>
+    <button class="cam-btn" id="btnZoomReset" title="Ajustar mapa completo (doble clic)">⟲</button>
+    <button class="cam-btn" id="btnZoomOut" title="Alejar">－</button>
+  </div>
+
+  <!-- RIGHT SIDEBAR -->
+  <aside class="hud-side" id="hudSide">
+    <!-- Selected Villager RPG Inspector -->
+    <div class="inspector-card" id="inspectorCard">
+      <div class="insp-header">
+        <div class="portrait-box">
+          <img id="inspFace" src="/static/assets/chars/woman_face.png" alt="Retrato" />
+          <span class="lvl-pill" id="inspLevel">Nv.1</span>
+        </div>
+        <div class="insp-title">
+          <div class="insp-name-row">
+            <strong id="inspName">Lucía</strong>
+            <span class="insp-coins" id="inspCoins">25 🪙</span>
+          </div>
+          <div class="insp-role" id="inspRole">Panadera</div>
+          <div class="insp-task" id="inspTask">En la aldea</div>
+        </div>
+      </div>
+
+      <div class="insp-prog-wrap" id="inspProgWrap" style="display:none">
+        <div class="insp-prog-fill" id="inspProgFill"></div>
+      </div>
+
+      <div class="insp-skills" id="inspSkills"></div>
+
+      <div class="insp-btns">
+        <button class="act-btn" data-cmd="greet" title="Saludar (+ánimo)">👋 Saludar</button>
+        <button class="act-btn" data-cmd="feed" title="Dar comida (-hambre)">🍙 Ración</button>
+        <button class="act-btn" data-cmd="boost" title="Impulso de velocidad (+energía)">⚡ Impulso</button>
+      </div>
+      <div class="insp-orders">
+        <span>Ordenar:</span>
+        <button class="ord-btn" data-task="chop" title="Enviar a talar al bosque">🪓</button>
+        <button class="ord-btn" data-task="mine" title="Enviar a picar a la cantera">⛏️</button>
+        <button class="ord-btn" data-task="farm" title="Enviar al huerto">🌾</button>
+        <button class="ord-btn" data-task="build" title="Priorizar construcción">🏗️</button>
+        <button class="ord-btn" data-task="sleep" title="Enviar a descansar">💤</button>
+      </div>
+    </div>
+
+    <!-- All Villagers Roster -->
+    <div class="side-section">
+      <div class="side-title">Aldeanos <small id="rosterHint">(clic para inspeccionar)</small></div>
+      <div id="npcList" class="npc-list"></div>
+    </div>
+
+    <!-- Age of Empires Building Milestones -->
+    <div class="side-section">
+      <div class="side-title">Progreso Aldea <small id="buildCountLbl">0 / 7</small></div>
+      <div id="buildStrip" class="build-strip"></div>
+    </div>
+
+    <!-- Recent DB Events -->
+    <div class="side-section events-sec">
+      <div class="side-title">Registro <code class="inline-code">npc_events</code></div>
+      <div id="eventList" class="event-list"></div>
+    </div>
+  </aside>
+
+  <!-- LIVE POSTGRESQL & WEBHOOK DRAWER -->
+  <section class="sql-drawer" id="sqlDrawer" style="display:none">
+    <div class="sql-head">
+      <div class="sql-head-left">
+        <span class="sql-live-dot"></span>
+        <strong>Telemetría PostgreSQL en Vivo</strong>
+        <span class="sql-meta" id="sqlMetaBadge">0 filas en npc_events</span>
+      </div>
+      <div class="sql-tabs" id="sqlTabs">
+        <button class="sql-tab active" data-q="recent">npc_events</button>
+        <button class="sql-tab" data-q="by_action">GROUP BY acción</button>
+        <button class="sql-tab" data-q="by_npc">JOIN aldeanos</button>
+        <button class="sql-tab" data-q="world_state">world_state JSONB</button>
+        <button class="sql-tab" data-q="webhook">📡 Webhook curl</button>
+      </div>
+      <button class="hud-btn" id="btnCloseSql">✕</button>
+    </div>
+    <div class="sql-body">
+      <pre class="sql-code" id="sqlQueryBox"></pre>
+      <div class="sql-table-wrap" id="sqlTableWrap"></div>
+    </div>
+  </section>
+
+  <script src="/static/game.js"></script>
+</body>
+</html>

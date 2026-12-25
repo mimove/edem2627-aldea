@@ -1,0 +1,73 @@
+name: Validar Mundo Virtual (PR)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  smoke-test:
+    name: Contrato SQL + FastAPI + Assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install --no-cache-dir -r requirements.txt httpx
+
+      - name: Validar sintaxis Python y world.json
+        run: |
+          python -m py_compile backend/main.py
+          python -c "
+          import json, pathlib
+          cfg = json.loads(pathlib.Path('world.json').read_text(encoding='utf-8'))
+          assert 'world_id' in cfg and 'name' in cfg and isinstance(cfg.get('npcs'), list) and len(cfg['npcs']) >= 1, 'world.json inválido'
+          print('world.json OK:', cfg['name'])
+          "
+
+      - name: Verificar contrato común PostgreSQL en init.sql
+        run: |
+          python -c "
+          import pathlib
+          sql = pathlib.Path('init.sql').read_text(encoding='utf-8').lower()
+          for tbl in ('worlds', 'world_state', 'npcs', 'npc_events'):
+              assert f'create table if not exists {tbl}' in sql or f'create table {tbl}' in sql, f'Falta tabla obligatoria: {tbl}'
+          print('Contrato PostgreSQL 4 tablas OK')
+          "
+
+      - name: Verificar referencias DOM y assets PNG
+        run: |
+          python -c "
+          import pathlib, re
+          fe = pathlib.Path('frontend')
+          html = (fe / 'index.html').read_text(encoding='utf-8')
+          js = (fe / 'game.js').read_text(encoding='utf-8')
+          refs = set(re.findall(r'/static/(assets/[^\x27\"\)\`\$]+\.png)', html + '\n' + js))
+          missing = [r for r in sorted(refs) if not (fe / r).exists()]
+          assert not missing, f'Faltan PNGs referenciados: {missing}'
+          print(f'Assets verificados ({len(refs)} PNGs) OK')
+          "
+
+      - name: Smoke test en vivo de FastAPI (/api/state, /api/sql, /api/stimulus)
+        run: |
+          python -c "
+          from fastapi.testclient import TestClient
+          from backend.main import app
+          with TestClient(app) as client:
+              r1 = client.get('/')
+              assert r1.status_code == 200
+              r2 = client.get('/api/state')
+              assert r2.status_code == 200
+              data = r2.json()
+              assert 'world' in data and 'state' in data and 'npcs' in data
+              r3 = client.get('/api/sql')
+              assert r3.status_code == 200
+              r4 = client.post('/api/stimulus', json={'source': 'ci', 'kind': 'rain', 'value': 10.0})
+              assert r4.status_code == 200
+          print('FastAPI smoke test OK')
+          "
