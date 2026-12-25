@@ -17,12 +17,14 @@ docker info
 
 `docker info` debe responder sin errores. La primera descarga necesita Internet. Comprueba que los puertos **8000** y **5432** están libres. En Windows, usa PowerShell o la terminal de VS Code y ejecuta los comandos desde la carpeta indicada.
 
-Clona tu fork del repositorio colaborativo y entra en él (sustituye `TU_USUARIO` por tu usuario de GitHub):
+Clona la aldea común y entra en el repositorio:
 
 ```bash
-git clone https://github.com/TU_USUARIO/edem2627-aldea.git
+git clone https://github.com/mimove/edem2627-aldea.git
 cd edem2627-aldea
 ```
+
+Para realizar esta práctica no necesitas crear un fork ni abrir una PR. Si más adelante quieres aportar una mejora, el README explica el flujo voluntario de contribución.
 
 ## 2. Levantar la aldea
 
@@ -137,13 +139,11 @@ FROM world_state;
 
 Busca la comida y los edificios en el resultado. Explica la diferencia entre las columnas de `npcs` y la información agrupada en JSONB. El panel `🗄️ SQL` del juego sirve para contrastar, pero realiza primero las consultas manualmente con `psql` o DBeaver.
 
-## 6. Entrega
+## 6. Comprueba lo aprendido
 
-1. Captura de la aldea y otra de tu conexión en DBeaver o `psql`, sin contraseñas visibles.
-2. Resultados de una consulta de habitantes, una agregación y el `JOIN`.
-3. Explicación breve de una acción que realizaste en el juego y cómo se reflejó en los datos.
-4. Diagrama sencillo de navegador → aplicación → PostgreSQL y del papel del volumen.
-5. Una duda o mejora que propondrías. En la fase creativa posterior podrás experimentar con IA y proponer otros usos; no es necesario para esta práctica.
+Repite las consultas después de interactuar con la aldea y reflexiona sobre cómo han cambiado los datos. Intenta explicar el recorrido navegador → aplicación → PostgreSQL y el papel del volumen.
+
+**No hay que entregar capturas, respuestas ni ejercicios.** Más adelante puedes experimentar con IA y proponer otros usos si te apetece.
 
 ## 7. Parar y volver a arrancar
 

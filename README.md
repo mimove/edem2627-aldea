@@ -17,11 +17,10 @@ Después podrás proponer mejoras y otros usos con ayuda de IA siguiendo el fluj
 
 ## 🎯 El reto: desarrollar la aldea compartida
 
-1. **Haz fork y clona** este repositorio en tu portátil. La aldea completa es el punto de partida común.
-2. **Arráncalo en 1 comando** con Docker Compose y explora cómo funciona.
-3. **Diseña e implementa una mejora** sobre la aldea existente; puedes ayudarte de IA. Mantén funcionando lo que ya hay.
-4. **Sube tu Pull Request (PR)** contra `main` (solo el profesor puede aprobar y mergear).
-5. El profesor revisará las PRs, seleccionará e integrará las propuestas compatibles y resolverá posibles conflictos para construir un mundo común. Una CI verde es necesaria, pero no sustituye la revisión ni garantiza que no existan errores.
+1. **Clona y arranca** la aldea completa en tu portátil. Es el punto de partida común.
+2. Explora cómo funciona y consulta sus datos en PostgreSQL. **Las prácticas no requieren entregas.**
+3. Si quieres, experimenta y desarrolla mejoras con o sin ayuda de IA. Mantén funcionando lo que ya hay.
+4. Si quieres compartir una mejora, crea un fork y abre una PR contra `main`. El profesor revisará e integrará las propuestas compatibles. Una CI verde es necesaria, pero no sustituye la revisión ni garantiza que no existan errores.
 
 ---
 
@@ -59,7 +58,7 @@ El workflow automático de GitHub Actions (`.github/workflows/validate-pr.yml`) 
 1. **Respeta el contrato común de 4 tablas en [`init.sql`](./init.sql):**
    - `worlds`, `world_state`, `npcs` y `npc_events` deben seguir existiendo con sus columnas base (este contrato nos servirá después en **Cloud SQL**, **BigQuery** y **Pub/Sub**).
    - Puedes guardar cualquier estado nuevo en `world_state.external_signal` (`JSONB`), en `npc_events.payload_json` (`JSONB`) o añadiendo tablas auxiliares `CREATE TABLE IF NOT EXISTS ...`.
-2. **Añade una breve ficha de tu mejora** copiando [`propuestas/_plantilla.md`](./propuestas/_plantilla.md) a `propuestas/<tu-usuario-github>.md` (así evitamos conflictos de Git en este `README.md`).
+2. **Describe tu propuesta y cómo probarla en la PR.** Si te resulta útil, puedes usar la ficha opcional [`propuestas/_plantilla.md`](./propuestas/_plantilla.md).
 
 3. **Sin secretos ni claves privadas** y usando solo assets libres/CC0 o código propio.
 
@@ -74,7 +73,7 @@ La prueba de PostgreSQL necesita `DATABASE_URL`; sin esa variable se omite local
 
 ---
 
-## 🔧 Cómo enviar tu Pull Request paso a paso
+## 🔧 Cómo aportar una mejora mediante PR (opcional)
 
 ```bash
 # 1. Haz Fork del repo en GitHub y clona tu fork
@@ -87,8 +86,7 @@ git checkout -b feat/mi-mejora-epica
 # 3. Levanta y prueba tus cambios en local
 docker compose up --build
 
-# 4. Añade tu ficha en propuestas/<tu-usuario>.md, haz commit y sube tu rama
-cp propuestas/_plantilla.md propuestas/<tu-usuario>.md
+# 4. Describe los cambios en la PR, haz commit y sube tu rama
 git add .
 git commit -m "feat: añade <resumen de tu mejora>"
 git push -u origin feat/mi-mejora-epica

@@ -41,6 +41,6 @@ Cada instancia tiene su propio identificador (`world_id`), su base de datos y su
 - Probar el tiempo máximo fuera de casa sin esperar demasiado mediante un reloj o configuración de pruebas. Confirmar el evento de desaparición y su resolución.
 - Consultar manualmente las tablas y eventos en **cada** PostgreSQL y explicar por qué sus datos no son idénticos.
 
-## Entrega prevista
+## Al terminar la práctica
 
-Diagrama de las dos máquinas y sus puertos, pasos manuales reproducibles, pruebas de conectividad, capturas del viaje y del corte de red, consultas SQL de ambos lados y explicación de cómo se evita duplicar habitantes. El enunciado definitivo y los comandos de despliegue se escribirán una vez implementado y probado el protocolo.
+Comprueba que entiendes el recorrido entre las dos máquinas, qué ocurre durante el corte de red y qué datos guarda cada PostgreSQL. **No habrá que entregar capturas ni documentos.** El enunciado definitivo y los comandos de despliegue se escribirán una vez implementado y probado el protocolo.
