@@ -9,7 +9,7 @@ on:
 jobs:
   smoke-test:
     name: Contrato SQL + FastAPI + Assets
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17-alpine
