@@ -9,7 +9,24 @@ on:
 jobs:
   smoke-test:
     name: Contrato SQL + FastAPI + Assets
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: edem_ci
+          POSTGRES_USER: edem
+          # Solo en el servicio efímero y aislado de CI.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U edem -d edem_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://edem@127.0.0.1:5432/edem_ci
     steps:
       - uses: actions/checkout@v4
 
@@ -18,7 +35,7 @@ jobs:
           python-version: "3.12"
 
       - name: Instalar dependencias
-        run: pip install --no-cache-dir -r requirements.txt httpx
+        run: pip install --no-cache-dir -r requirements.txt httpx playwright==1.51.0
 
       - name: Validar sintaxis Python y world.json
         run: |
@@ -71,3 +88,23 @@ jobs:
               assert r4.status_code == 200
           print('FastAPI smoke test OK')
           "
+
+      - name: Comprobar lógica y persistencia real en PostgreSQL
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Validar sintaxis JavaScript
+        run: node --check frontend/game.js
+
+      - name: Instalar Chromium para la prueba de navegador
+        run: python -m playwright install --with-deps chromium
+
+      - name: Comprobar aldea, interacción y SQL en navegador
+        run: |
+          python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 > /tmp/aldea-ci.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/api/state > /dev/null; then break; fi
+            sleep 1
+          done
+          python tests/browser_smoke.py || { cat /tmp/aldea-ci.log; exit 1; }
