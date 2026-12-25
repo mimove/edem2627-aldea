@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aldea del Valle · EDEM E2E</title>
-  <link rel="stylesheet" href="/static/style.css?v=living-villages-1" />
+  <link rel="stylesheet" href="/static/style.css?v=procedural-worlds-4" />
 </head>
 <body>
   <canvas id="worldCanvas"></canvas>
@@ -14,9 +14,13 @@
     <div class="hud-title-box">
       <div class="hud-dot" id="connDot" title="Conexión SSE en tiempo real"></div>
       <div class="title-texts">
-        <h1 id="worldName">Aldea del Valle</h1>
+        <div class="title-line">
+          <h1 id="worldName">Aldea del Valle</h1>
+          <span id="eraBadge" class="era-badge" title="Era histórica de la aldea">🌱 Asentamiento</span>
+        </div>
         <div class="hud-meta">
           <span id="dayBadge" class="meta-clock">Día 1 · 08:30 ☀</span>
+          <span id="biomeBadge" class="biome-badge">Valle Esmeralda</span>
           <span id="dbBadge" class="db-badge">postgres</span>
           <span id="evCountBadge" class="ev-badge" title="Eventos persistidos">0 ev</span>
         </div>
@@ -26,8 +30,8 @@
     <div class="res-bar">
       <span class="res-pill" title="Madera (Bosque)">🪵 <strong id="resWood">0</strong></span>
       <span class="res-pill" title="Piedra (Cantera)">🪨 <strong id="resStone">0</strong></span>
-      <span class="res-pill" title="Comida (Huerto)">🌾 <strong id="resFood">0</strong></span>
-      <span class="res-pill next-up" id="nextBuildPill" title="Progresión Age of Empires">🏗️ —</span>
+      <span class="res-pill" title="Comida (Huerto y Pesca)">🌾 <strong id="resFood">0</strong></span>
+      <span class="res-pill next-up" id="nextBuildPill" title="Siguiente proyecto de construcción">🏗️ —</span>
     </div>
 
     <div class="hud-actions">
@@ -46,17 +50,30 @@
     </div>
   </header>
 
-  <!-- LIVE WEBHOOK / IOT TOAST BANNER -->
+  <!-- LIVE DISCONNECT / RECONNECTING ALERT BANNER -->
+  <div class="conn-banner" id="connBanner" style="display:none">
+    <span class="conn-spinner"></span>
+    <span id="connBannerText">⚠️ Conexión en vivo interrumpida con esta aldea · reconectando automáticamente…</span>
+  </div>
+
+  <!-- LIVE WEBHOOK / PORTAL TOAST BANNER -->
   <div class="stim-toast" id="stimToast" style="display:none">
     <span class="stim-pulse"></span>
     <span id="stimToastText">📡 Señal recibida</span>
   </div>
 
-  <!-- FLOATING CAMERA CONTROLS -->
-  <div class="cam-controls">
-    <button class="cam-btn" id="btnZoomIn" title="Acercar (rueda ratón)">＋</button>
-    <button class="cam-btn" id="btnZoomReset" title="Ajustar mapa completo (doble clic)">⟲</button>
-    <button class="cam-btn" id="btnZoomOut" title="Alejar">－</button>
+  <!-- FLOATING CAMERA CONTROLS + CLICKABLE PIXEL MINIMAP -->
+  <div class="cam-dock">
+    <div class="cam-controls">
+      <button class="cam-btn" id="btnZoomIn" title="Acercar (rueda ratón)">＋</button>
+      <button class="cam-btn" id="btnZoomReset" title="Ajustar mapa completo (doble clic)">⟲</button>
+      <button class="cam-btn" id="btnZoomOut" title="Alejar">－</button>
+      <button class="cam-btn active" id="btnMinimap" title="Mostrar / ocultar radar del mundo">🗺️</button>
+    </div>
+    <div class="minimap-card" id="minimapWrap">
+      <canvas id="minimapCanvas" width="160" height="92"></canvas>
+      <div class="minimap-caption" id="minimapCaption">Mapa 80×46 · clic para mover cámara</div>
+    </div>
   </div>
 
   <!-- RIGHT SIDEBAR -->
@@ -64,7 +81,7 @@
     <!-- Selected Villager RPG Inspector -->
     <div class="inspector-card" id="inspectorCard">
       <div class="insp-header">
-        <div class="portrait-box">
+        <div class="portrait-box" id="inspPortraitBox">
           <img id="inspFace" src="/static/assets/chars/woman_face.png" alt="Retrato" />
           <span class="lvl-pill" id="inspLevel">Nv.1</span>
         </div>
@@ -73,7 +90,9 @@
             <strong id="inspName">Lucía</strong>
             <span class="insp-coins" id="inspCoins">25 🪙</span>
           </div>
+          <div class="insp-rank" id="inspRank">🌱 Aprendiz</div>
           <div class="insp-role" id="inspRole">Panadera</div>
+          <div class="insp-origin" id="inspOrigin"></div>
           <div class="insp-task" id="inspTask">En la aldea</div>
         </div>
       </div>
@@ -84,33 +103,42 @@
 
       <div class="insp-skills" id="inspSkills"></div>
 
-      <p class="mood-help">Ánimo bajo: trabaja más lento y busca charlar. 💬</p>
+      <p class="mood-help" id="inspSubInfo">Ánimo bajo: trabaja más lento y busca charlar. 💬</p>
 
       <div class="insp-btns">
         <button class="act-btn" data-cmd="greet" title="Saludar (+ánimo)">👋 Saludar</button>
         <button class="act-btn" data-cmd="feed" title="Dar comida (-hambre)">🍙 Ración</button>
         <button class="act-btn" data-cmd="boost" title="Impulso de velocidad (+energía)">⚡ Impulso</button>
+        <button class="act-btn follow-btn" id="btnFollow" title="Seguir con la cámara a este aldeano">🎯 Seguir</button>
       </div>
       <div class="insp-orders">
         <span>Ordenar:</span>
         <button class="ord-btn" data-task="chop" title="Enviar a talar al bosque">🪓</button>
         <button class="ord-btn" data-task="mine" title="Enviar a picar a la cantera">⛏️</button>
         <button class="ord-btn" data-task="farm" title="Enviar al huerto">🌾</button>
+        <button class="ord-btn" data-task="fish" title="Enviar a pescar al embarcadero">🎣</button>
         <button class="ord-btn" data-task="build" title="Priorizar construcción">🏗️</button>
         <button class="ord-btn" data-task="sleep" title="Enviar a descansar">💤</button>
         <button class="ord-btn" data-task="chat" title="Enviar a charlar (+ánimo)">💬</button>
       </div>
+      <div class="insp-orders travel-bar" id="travelControls" style="display:none">
+        <label for="travelDestination">🌀 Portal:</label>
+        <select id="travelDestination"></select>
+        <button id="btnTravel" type="button" title="Cruzar el Portal de Mundos hacia esa aldea">Viajar</button>
+        <button id="btnReturnHome" type="button" style="display:none" title="Devolver visitante a su aldea natal">🏠 Casa</button>
+      </div>
+      <div class="insp-role" id="travelStatus" aria-live="polite"></div>
     </div>
 
     <!-- All Villagers Roster -->
     <div class="side-section">
-      <div class="side-title">Aldeanos <small id="rosterHint">(clic para inspeccionar)</small></div>
+      <div class="side-title">Habitantes <small id="rosterHint">(clic para inspeccionar)</small></div>
       <div id="npcList" class="npc-list"></div>
     </div>
 
     <!-- Age of Empires Building Milestones -->
     <div class="side-section">
-      <div class="side-title">Progreso Aldea <small id="buildCountLbl">0 / 7</small></div>
+      <div class="side-title">Progreso Aldea <small id="buildCountLbl">0 construidos</small></div>
       <div id="buildStrip" class="build-strip"></div>
     </div>
 
@@ -144,6 +172,6 @@
     </div>
   </section>
 
-  <script src="/static/game.js?v=living-villages-1"></script>
+  <script src="/static/game.js?v=procedural-worlds-4"></script>
 </body>
 </html>

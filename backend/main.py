@@ -1,20 +1,28 @@
 from __future__ import annotations
 
 import asyncio
+import copy
+import hmac
 import json
 import logging
 import os
 import random
 import re
 import time
+import urllib.error
+import urllib.request
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+
+from backend.travel import TravelLedger
+from backend.worldgen import build_classic_layout, resolve_world_layout
 
 try:
     import psycopg
@@ -34,6 +42,32 @@ INIT_SQL_PATH = ROOT / "init.sql"
 WORLD_CONFIG_PATH = Path(os.environ.get("WORLD_CONFIG", str(ROOT / "world.json")))
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 TICK_SECONDS = float(os.environ.get("TICK_SECONDS", "0.14"))
+TRAVEL_TOKEN = os.environ.get("TRAVEL_TOKEN", "")
+TRAVEL_PEERS: dict[str, str] = json.loads(os.environ.get("TRAVEL_PEERS") or "{}")
+TRAVEL_RETRY_SECONDS = 3
+TRAVEL_STRANDED_SECONDS = max(1, int(os.environ.get("TRAVEL_STRANDED_SECONDS", "300")))
+
+
+def _send_travel(url: str, operation: dict[str, Any]) -> None:
+    request = urllib.request.Request(
+        f"{url.rstrip('/')}/api/travel/receive",
+        data=json.dumps(operation, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Village-Token": TRAVEL_TOKEN},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:
+        if response.status != 200:
+            raise RuntimeError(f"Respuesta inesperada: {response.status}")
+
+
+def _home_reachable(url: str, world_id: str) -> bool:
+    try:
+        with urllib.request.urlopen(f"{url.rstrip('/')}/api/state", timeout=3) as response:
+            data = json.load(response)
+            return data["world"]["world_id"] == world_id and data["state"]["db_mode"] == "postgres"
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
 
 # Native pixel-art tile grid: 80 x 46 tiles @ 16px (1280 x 736)
 MAP_TW = 80.0
@@ -43,6 +77,7 @@ ACTION_EMOJI = {
     "chop": "🪓",
     "mine": "⛏️",
     "farm": "🌾",
+    "fish": "🎣",
     "eat": "🍙",
     "sleep": "💤",
     "trade": "🪙",
@@ -51,6 +86,8 @@ ACTION_EMOJI = {
     "gift": "🎁",
     "stimulus": "📡",
     "level_up": "⭐",
+    "travel_depart": "🌀",
+    "travel_arrive": "🌍",
     "reset": "↺",
     "idle": "🚶",
 }
@@ -58,142 +95,101 @@ ACTION_EMOJI = {
 SOCIAL_LINES = [
     ("¡Cómo crece la aldea!", "Da gusto trabajar así."),
     ("¿Qué tal el bosque?", "¡Sacando buena madera!"),
-    ("El río baja cristalino.", "Ideal para el molino."),
+    ("El río baja cristalino.", "Ideal para el molino y pescar."),
     ("¿Vamos luego al mercado?", "¡Hecho, guardo monedas!"),
-    ("Huele a pan recién hecho.", "Lucía encendió el horno."),
+    ("Huele a pan recién hecho.", "El horno está a pleno rendimiento."),
     ("La cantera brilla hoy.", "¡Vetas llenas de mineral!"),
     ("Con lluvia el huerto vuela.", "¡Cosecha doble esta tarde!"),
-    ("¿Viste al perrito?", "Estaba jugando en el puente."),
+    ("¿Viste el Portal de Mundos?", "Dicen que conecta con otras aldeas."),
 ]
 
-# Exact tile-space waypoints (tx, ty) matching autotiled dirt roads & wooden bridge
+# Default classic nodes exported for backward-compatibility with existing tests
+_CLASSIC = build_classic_layout()
 TILE_NODES: dict[str, tuple[float, float]] = {
-    "hub":      (19.5, 10.8),  # Central cobblestone plaza
-    "well":     (16.2, 10.6),  # Stone well (west of plaza)
-    "west":     (12.5, 10.6),  # West avenue junction
-    "house1":   (12.6, 6.6),   # Starting homestead porch (NW)
-    "forest":   (7.2, 6.6),    # Forest logging clearing (far NW)
-    "farm":     (11.5, 15.0),  # Huerto & scarecrow (SW)
-    "windmill": (6.6, 15.2),   # Spinning Windmill hill (far SW)
-    "market":   (19.2, 15.4),  # Market bazaar (S)
-    "tower":    (18.5, 6.8),   # Cloud IoT Watchtower (N)
-    "east":     (24.0, 10.6),  # East avenue junction
-    "house2":   (23.5, 6.6),   # Crimson Inn / 2nd house (NE, west of river)
-    "workshop": (24.8, 14.8),  # Forge, Watermill & Lanterns (SE, riverbank)
-    "bridge":   (29.5, 10.6),  # Wooden bridge crossing the eastern river
-    "quarry":   (33.8, 8.8),   # Granite & crystal quarry (far NE across river)
-    "east_village": (52.0, 10.6),
-    "south_village": (19.5, 32.0),
+    k: (float(v[0]), float(v[1])) for k, v in _CLASSIC["tile_nodes"].items()
 }
-
 NODES: dict[str, tuple[float, float]] = {
     k: (tx / MAP_TW, ty / MAP_TH) for k, (tx, ty) in TILE_NODES.items()
 }
 
 NEIGHBORS: dict[str, list[str]] = {
-    "hub":      ["well", "east", "market", "tower"],
-    "well":     ["hub", "west"],
-    "west":     ["well", "house1", "farm"],
-    "house1":   ["west", "forest"],
-    "forest":   ["house1"],
-    "farm":     ["west", "windmill"],
-    "windmill": ["farm"],
-    "market":   ["hub", "south_village"],
-    "tower":    ["hub"],
-    "east":     ["hub", "house2", "workshop", "bridge"],
-    "house2":   ["east"],
-    "workshop": ["east"],
-    "bridge":   ["east", "quarry"],
-    "quarry":   ["bridge", "east_village"],
-    "east_village": ["quarry"],
+    "hub":           ["well", "east", "market", "tower", "portal"],
+    "portal":        ["hub"],
+    "well":          ["hub", "west"],
+    "west":          ["well", "house1", "farm"],
+    "house1":        ["west", "forest"],
+    "forest":        ["house1"],
+    "farm":          ["west", "windmill", "torii"],
+    "windmill":      ["farm"],
+    "torii":         ["farm"],
+    "market":        ["hub", "south_village"],
+    "tower":         ["hub"],
+    "east":          ["hub", "house2", "workshop", "bridge"],
+    "house2":        ["east"],
+    "workshop":      ["east", "dock"],
+    "dock":          ["workshop"],
+    "bridge":        ["east", "quarry"],
+    "quarry":        ["bridge", "east_village", "wonder"],
+    "wonder":        ["quarry"],
+    "east_village":  ["quarry"],
     "south_village": ["market"],
 }
 
-# Exact work-station spots (in tile coords) so villagers stand right next to trees, rocks, crops, tables, scaffolds!
 WORK_STATIONS: dict[str, list[tuple[float, float, int]]] = {
-    # (tx, ty, facing_dir: 0=down, 1=up, 2=left, 3=right)
-    "chop": [
-        (5.4, 5.2, 2),
-        (7.8, 5.0, 1),
-        (4.0, 7.0, 2),
-        (6.0, 8.2, 0),
-    ],
-    "mine": [
-        (33.2, 7.8, 1),
-        (35.4, 7.6, 1),
-        (35.8, 9.0, 3),
-        (32.6, 9.2, 2),
-    ],
-    "farm": [
-        (9.6, 15.6, 0),
-        (11.4, 16.2, 3),
-        (13.0, 15.6, 2),
-        (10.4, 17.0, 1),
-    ],
-    "eat": [
-        (15.3, 6.0, 0),
-        (16.3, 6.0, 0),
-        (17.2, 6.0, 2),
-        (14.6, 6.5, 3),
-    ],
-    "sleep_house1": [
-        (10.3, 5.5, 0),
-        (10.3, 6.5, 0),
-        (11.4, 6.3, 0),
-        (13.8, 6.3, 0),
-    ],
-    "sleep_house2": [
-        (21.4, 6.3, 0),
-        (22.5, 6.5, 0),
-        (24.6, 6.5, 0),
-        (25.6, 6.3, 0),
-    ],
-    "trade": [
-        (17.6, 15.8, 1),
-        (20.8, 15.8, 1),
-        (19.2, 16.4, 0),
-        (18.4, 16.2, 3),
-    ],
-    "chat": [
-        (18.7, 10.7, 3),
-        (20.3, 10.7, 2),
-        (19.1, 11.5, 3),
-        (20.0, 11.5, 2),
-    ],
+    k: [(float(s[0]), float(s[1]), int(s[2])) for s in rows]
+    for k, rows in _CLASSIC["work_stations"].items()
 }
 
-# 7-stage Age of Empires progression!
+# Multi-era Age of Empires building & wonder progression!
 BUILDINGS: list[dict[str, Any]] = [
-    {"id": "farm",     "name": "Huerto",             "wood": 10, "stone": 0,  "bonus": "Desbloquea cultivos de comida"},
-    {"id": "well",     "name": "Pozo de piedra",     "wood": 8,  "stone": 10, "bonus": "+Ánimo y riego del valle"},
-    {"id": "market",   "name": "Mercado del Valle",  "wood": 16, "stone": 12, "bonus": "Comercio de monedas de oro"},
-    {"id": "house2",   "name": "Posada Roja",        "wood": 22, "stone": 18, "bonus": "2ª vivienda y descanso rápido"},
-    {"id": "windmill", "name": "Molino de Viento",   "wood": 26, "stone": 20, "bonus": "Cosecha de comida ×2"},
-    {"id": "workshop", "name": "Forja y Molino Agua","wood": 30, "stone": 24, "bonus": "Faroles nocturnos y +tala/cantera"},
-    {"id": "tower",    "name": "Torre Cloud IoT",    "wood": 36, "stone": 30, "bonus": "Antena de señales y +XP global"},
-    {"id": "farm_2", "base": "farm", "name": "Huerto mejorado", "wood": 42, "stone": 30, "bonus": "+3 comida por cosecha"},
-    {"id": "market_2", "base": "market", "name": "Mercado mejorado", "wood": 48, "stone": 38, "bonus": "+10 monedas por venta"},
-    {"id": "workshop_2", "base": "workshop", "name": "Forja mejorada", "wood": 56, "stone": 45, "bonus": "+2 madera y piedra por trabajo"},
-    {"id": "east_village", "name": "Aldea del Este", "wood": 64, "stone": 50, "bonus": "+2 madera por trabajo"},
-    {"id": "south_village", "name": "Aldea del Sur", "wood": 72, "stone": 58, "bonus": "+2 comida por cosecha"},
-    {"id": "east_bakery", "base": "east_village", "site": [60, 9], "name": "Panadería del Este", "wood": 78, "stone": 62, "bonus": "+2 comida por cosecha"},
-    {"id": "south_farm", "base": "south_village", "site": [26, 32], "name": "Granja del Sur", "wood": 84, "stone": 68, "bonus": "+3 comida por cosecha"},
-    {"id": "east_market", "base": "east_village", "site": [51, 15], "name": "Mercado del Este", "wood": 90, "stone": 74, "bonus": "+8 monedas por venta"},
-    {"id": "south_workshop", "base": "south_village", "site": [12, 31], "name": "Taller del Sur", "wood": 96, "stone": 80, "bonus": "+2 piedra por trabajo"},
+    {"id": "farm",           "name": "Huerto",              "wood": 10,  "stone": 0,  "bonus": "Desbloquea cultivos de comida"},
+    {"id": "well",           "name": "Pozo de piedra",      "wood": 8,   "stone": 10, "bonus": "+Ánimo y riego del valle"},
+    {"id": "market",         "name": "Mercado del Valle",   "wood": 16,  "stone": 12, "bonus": "Comercio de monedas de oro"},
+    {"id": "house2",         "name": "Posada Roja",         "wood": 22,  "stone": 18, "bonus": "2ª vivienda y descanso rápido"},
+    {"id": "windmill",       "name": "Molino de Viento",    "wood": 26,  "stone": 20, "bonus": "Cosecha de comida ×2"},
+    {"id": "workshop",       "name": "Forja y Molino Agua", "wood": 30,  "stone": 24, "bonus": "Faroles nocturnos y +tala/cantera"},
+    {"id": "tower",          "name": "Torre Cloud IoT",     "wood": 36,  "stone": 30, "bonus": "Antena de señales y +XP global"},
+    {"id": "dock",           "name": "Embarcadero y Pesca", "wood": 40,  "stone": 28, "bonus": "Desbloquea pesca en la laguna 🎣"},
+    {"id": "farm_2",         "base": "farm",     "name": "Huerto mejorado",     "wood": 44, "stone": 32, "bonus": "+3 comida por cosecha"},
+    {"id": "torii",          "name": "Santuario Torii",     "wood": 48,  "stone": 36, "bonus": "Jardín zen: menor fatiga de ánimo"},
+    {"id": "market_2",       "base": "market",   "name": "Mercado mejorado",    "wood": 52, "stone": 40, "bonus": "+10 monedas por venta"},
+    {"id": "workshop_2",     "base": "workshop", "name": "Forja mejorada",      "wood": 58, "stone": 46, "bonus": "+2 madera y piedra por trabajo"},
+    {"id": "east_village",   "name": "Aldea del Este",      "wood": 64,  "stone": 50, "bonus": "+2 madera por trabajo"},
+    {"id": "south_village",  "name": "Aldea del Sur",       "wood": 72,  "stone": 58, "bonus": "+2 comida por cosecha"},
+    {"id": "east_bakery",    "base": "east_village",  "name": "Panadería del Este", "wood": 78, "stone": 62, "bonus": "+2 comida por cosecha"},
+    {"id": "south_farm",     "base": "south_village", "name": "Granja del Sur",     "wood": 84, "stone": 68, "bonus": "+3 comida por cosecha"},
+    {"id": "east_market",    "base": "east_village",  "name": "Mercado del Este",   "wood": 90, "stone": 74, "bonus": "+8 monedas por venta"},
+    {"id": "south_workshop", "base": "south_village", "name": "Taller del Sur",     "wood": 96, "stone": 80, "bonus": "+2 piedra por trabajo"},
+    {"id": "wonder",         "name": "Gran Maravilla Solar","wood": 115, "stone": 95, "bonus": "Monumento legendario: +50% XP y +ánimo"},
 ]
+
+ALL_SKILLS = ("tala", "canteria", "agricultura", "comercio", "construccion", "pesca")
 
 SKILL_FOR_ACTION = {
     "chop": "tala",
     "mine": "canteria",
     "farm": "agricultura",
+    "fish": "pesca",
     "trade": "comercio",
     "build": "construccion",
 }
+
+SKILL_SPECIALTY_TITLE = {
+    "tala": "Guardabosques",
+    "canteria": "Maestro Cantero",
+    "agricultura": "Agrónomo",
+    "pesca": "Capitán Lacustre",
+    "comercio": "Mercader Real",
+    "construccion": "Arquitecto",
+}
+
+PET_POOL = ("cat", "dog", "frog", "chickenW")
 
 WORK_DURATION_TICKS = {
     "chop": 22,
     "mine": 24,
     "farm": 20,
+    "fish": 20,
     "build": 28,
     "eat": 18,
     "sleep": 28,
@@ -204,9 +200,51 @@ WORK_DURATION_TICKS = {
 MOOD_LOW = 35
 MEAL_FOOD_COST = 4
 RATION_FOOD_COST = 2
-WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "build": 14}
+WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "fish": 8, "build": 14}
 
 DEFAULT_SPRITES = ["woman", "hunter", "villager3", "noble", "villager1", "princess", "monk", "villager4"]
+
+
+def compute_village_era(built_count: int) -> dict[str, Any]:
+    if built_count >= 35:
+        return {"tier": 5, "name": "Metrópoli Legendaria", "icon": "✨"}
+    if built_count >= 18:
+        return {"tier": 4, "name": "Ciudadela Dorada", "icon": "👑"}
+    if built_count >= 9:
+        return {"tier": 3, "name": "Villa Comarcal", "icon": "🏰"}
+    if built_count >= 4:
+        return {"tier": 2, "name": "Aldea Fluvial", "icon": "🏘️"}
+    return {"tier": 1, "name": "Asentamiento", "icon": "🌱"}
+
+
+def compute_npc_rank(n: dict[str, Any]) -> dict[str, Any]:
+    skills = n.get("skills") or {}
+    for sk in ALL_SKILLS:
+        skills.setdefault(sk, 1)
+    lvl = max(1, int(n.get("level") or (1 + sum(max(0, int(v) - 1) for v in skills.values()))))
+    top_skill = max(ALL_SKILLS, key=lambda k: int(skills.get(k, 1)))
+    spec = SKILL_SPECIALTY_TITLE.get(top_skill, "Aldeano")
+
+    if lvl >= 45:
+        tier, badge, prefix = 4, "👑", "Leyenda"
+    elif lvl >= 25:
+        tier, badge, prefix = 3, "🌟", "Gran Maestro"
+    elif lvl >= 12:
+        tier, badge, prefix = 2, "⭐", "Maestro"
+    elif lvl >= 5:
+        tier, badge, prefix = 1, "🔨", "Oficial"
+    else:
+        tier, badge, prefix = 0, "🌱", "Aprendiz"
+
+    slot_idx = abs(hash(f"{n.get('origin_world_id', '')}:{n.get('origin_npc_id', n.get('npc_id', ''))}")) % len(PET_POOL)
+    pet = PET_POOL[slot_idx] if tier >= 3 else None
+    return {
+        "rank_tier": tier,
+        "rank_badge": badge,
+        "rank_title": f"{badge} {prefix} · {spec}" if tier >= 1 else f"{badge} {prefix}",
+        "top_skill": top_skill,
+        "pet": pet,
+    }
 
 
 def find_path(start: str, goal: str) -> list[str]:
@@ -251,12 +289,36 @@ class InteractBody(BaseModel):
     task: str | None = None
 
 
+class TravelRequest(BaseModel):
+    destination: str
+
+
+class TravelOperation(BaseModel):
+    operation_id: str
+    source: str
+    destination: str
+    npc: dict[str, Any]
+
+
 class WorldStore:
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
         self.world_id: str = config["world_id"]
+        self.layout: dict[str, Any] = resolve_world_layout(config)
+        self.tile_nodes: dict[str, tuple[float, float]] = {
+            k: (float(v[0]), float(v[1])) for k, v in self.layout["tile_nodes"].items()
+        }
+        self.nodes: dict[str, tuple[float, float]] = {
+            k: (tx / MAP_TW, ty / MAP_TH) for k, (tx, ty) in self.tile_nodes.items()
+        }
+        self.work_stations: dict[str, list[tuple[float, float, int]]] = {
+            k: [(float(s[0]), float(s[1]), int(s[2])) for s in rows]
+            for k, rows in self.layout["work_stations"].items()
+        }
+
         self.conn = None
         self.db_mode = "memory"
+        self.travel_ledger: TravelLedger | None = None
 
         self.day_count: int = 1
         self.hour: float = 8.5
@@ -273,9 +335,10 @@ class WorldStore:
         self.stimulus_banner: dict[str, Any] | None = None
         self.stimulus_ticks: int = 0
         self.supply_chest_ticks: int = 0
-        self.felled_trees: dict[int, int] = {}  # tree_idx -> ticks until regrow
-        self.crop_stage: float = 0.35           # 0.0 -> 1.0 visual crop maturity
+        self.felled_trees: dict[int, int] = {}
+        self.crop_stage: float = 0.35
         self.total_events_Estimate: int = 0
+        self.travel_transits: list[dict[str, Any]] = []
 
         self.external_signal: dict[str, Any] | None = None
         self.paused: bool = False
@@ -288,6 +351,18 @@ class WorldStore:
 
         self._init_npcs()
 
+    def _enrich_npc(self, npc: dict[str, Any]) -> dict[str, Any]:
+        npc.setdefault("skills", {})
+        npc.setdefault("skill_xp", {})
+        for sk in ALL_SKILLS:
+            npc["skills"].setdefault(sk, 1)
+            npc["skill_xp"].setdefault(sk, 0)
+        npc["level"] = 1 + sum(max(0, int(v) - 1) for v in npc["skills"].values())
+        npc.setdefault("trips_count", 0)
+        npc.setdefault("visited_worlds", [])
+        npc.update(compute_npc_rank(npc))
+        return npc
+
     def _init_npcs(self) -> None:
         self.npcs.clear()
         start_nodes = ["house1", "hub", "west", "east"]
@@ -295,8 +370,10 @@ class WorldStore:
             nd = start_nodes[i % len(start_nodes)]
             sx, sy = self._slot_pos(nd, i)
             sprite = raw.get("sprite") or DEFAULT_SPRITES[i % len(DEFAULT_SPRITES)]
-            self.npcs[raw["id"]] = {
+            npc = {
                 "npc_id": raw["id"],
+                "origin_world_id": self.world_id,
+                "origin_npc_id": raw["id"],
                 "slot": i,
                 "name": raw["name"],
                 "role": raw["role"],
@@ -324,51 +401,264 @@ class WorldStore:
                 "slow": False,
                 "current_action": "idle",
                 "task_label": "Explorando la aldea",
-                "wait_ticks": random.randint(3, 10),
+                "wait_ticks": random.randint(1, 4),
                 "bubble": "",
                 "bubble_ticks": 0,
                 "speech": "",
                 "speech_ticks": 0,
                 "reward_text": "",
                 "reward_ticks": 0,
-                "skills": {"tala": 1, "canteria": 1, "agricultura": 1, "comercio": 1, "construccion": 1},
-                "skill_xp": {"tala": 0, "canteria": 0, "agricultura": 0, "comercio": 0, "construccion": 0},
+                "skills": {sk: 1 for sk in ALL_SKILLS},
+                "skill_xp": {sk: 0 for sk in ALL_SKILLS},
                 "level": 1,
+                "trips_count": 0,
+                "visited_worlds": [],
             }
+            self.npcs[raw["id"]] = self._enrich_npc(npc)
 
     def _slot_pos(self, node: str, slot: int) -> tuple[float, float]:
-        bx, by = NODES[node]
+        bx, by = self.nodes.get(node, self.nodes["hub"])
         offsets = [(-0.008, -0.004), (0.008, -0.004), (-0.006, 0.009), (0.006, 0.009)]
         ox, oy = offsets[slot % len(offsets)]
         return (bx + ox, by + oy)
 
+    def _local_npc_id(self, npc: dict[str, Any]) -> str:
+        if npc["origin_world_id"] == self.world_id:
+            return npc["origin_npc_id"]
+        identity = json.dumps([npc["origin_world_id"], npc["origin_npc_id"]], ensure_ascii=False)
+        return f"visitor_{uuid5(NAMESPACE_URL, identity).hex}"
+
+    def _record_transit_fx(self, kind: str, npc: dict[str, Any], peer: str, fx_x: float | None = None, fx_y: float | None = None) -> None:
+        px, py = self.nodes.get("portal", self.nodes["hub"])
+        self.travel_transits.insert(0, {
+            "id": f"{kind}-{int(time.time() * 1000)}-{random.randint(100, 999)}",
+            "kind": kind,
+            "name": npc.get("name", "Viajero"),
+            "sprite": npc.get("sprite", "villager1"),
+            "color": npc.get("color", "#38bdf8"),
+            "origin_world_id": npc.get("origin_world_id", self.world_id),
+            "peer": peer,
+            "from_x": round(fx_x if fx_x is not None else px, 4),
+            "from_y": round(fx_y if fx_y is not None else py, 4),
+            "portal_x": round(px, 4),
+            "portal_y": round(py, 4),
+            "ttl": 40,
+        })
+        del self.travel_transits[8:]
+
+    def enable_travel(self) -> None:
+        if self.conn is None:
+            raise RuntimeError("Los viajes requieren PostgreSQL")
+        self.travel_ledger = TravelLedger(self.conn, self.world_id)
+        for npc in self.npcs.values():
+            self.travel_ledger.register(npc)
+        for row in self.travel_ledger.presences():
+            npc = row["payload"]
+            npc_id = self._local_npc_id(npc)
+            if row["status"] == "active":
+                npc["npc_id"] = npc_id
+                npc.setdefault("slot", 0)
+                npc.setdefault("facing", 0)
+                npc.setdefault("moving", False)
+                npc.setdefault("working", False)
+                npc.setdefault("work_ticks_left", 0)
+                npc.setdefault("work_ticks_total", 1)
+                npc.setdefault("action_progress", 0.0)
+                npc.setdefault("current_action", "idle")
+                npc.setdefault("pending_action", None)
+                npc.setdefault("wait_ticks", 1)
+                npc.setdefault("path", [])
+                node_key = npc.get("node")
+                if node_key not in self.nodes:
+                    npc["node"] = "portal"
+                    npc["x"], npc["y"] = self._slot_pos("portal", int(npc.get("slot", 0)))
+                    npc["path"] = []
+                    npc["working"] = False
+                    npc["current_action"] = "idle"
+                else:
+                    nx, ny = self.nodes[node_key]
+                    dist_sq = (float(npc.get("x", nx)) - nx) ** 2 + (float(npc.get("y", ny)) - ny) ** 2
+                    if dist_sq > 0.02 or (npc.get("working") and int(npc.get("work_ticks_left", 0)) <= 0):
+                        npc["x"], npc["y"] = self._slot_pos(node_key, int(npc.get("slot", 0)))
+                        npc["path"] = []
+                        npc["working"] = False
+                        npc["current_action"] = "idle"
+                        npc["wait_ticks"] = 1
+                self._enrich_npc(npc)
+                self.npcs[npc_id] = npc
+                self._register_travel_npc(npc)
+            else:
+                self.npcs.pop(npc_id, None)
+
+    async def begin_travel(self, npc_id: str, destination: str) -> dict[str, Any]:
+        async with self._lock:
+            if self.travel_ledger is None:
+                raise HTTPException(status_code=503, detail="Viajes no disponibles")
+            npc = self.npcs.get(npc_id)
+            if npc is None:
+                raise HTTPException(status_code=404, detail="Aldeano no encontrado")
+            depart_copy = copy.deepcopy(npc) if "copy" in globals() else dict(npc)
+            depart_copy["skills"] = dict(npc.get("skills") or {})
+            depart_copy["skill_xp"] = dict(npc.get("skill_xp") or {})
+            depart_copy["visited_worlds"] = list(npc.get("visited_worlds") or [])
+            depart_copy["trips_count"] = int(npc.get("trips_count", 0)) + 1
+            try:
+                operation = self.travel_ledger.depart(depart_copy, destination)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            old_x, old_y = npc["x"], npc["y"]
+            del self.npcs[npc_id]
+            self._record_transit_fx("depart", depart_copy, destination, old_x, old_y)
+            self._persist_event(
+                npc_id, "travel_depart", "portal",
+                message=f"🌀 {npc['name']} cruzó el Portal hacia {destination}",
+                extra={
+                    "operation_id": operation["operation_id"],
+                    "destination": destination,
+                    "origin_world_id": npc["origin_world_id"],
+                    "origin_npc_id": npc["origin_npc_id"],
+                },
+            )
+            await self._broadcast()
+            return operation
+
+    async def accept_travel(self, operation: dict[str, Any]) -> None:
+        async with self._lock:
+            if self.travel_ledger is None:
+                raise HTTPException(status_code=503, detail="Viajes no disponibles")
+            try:
+                accepted = self.travel_ledger.receive(operation)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            incoming = operation["npc"]
+            rows = [
+                row for row in self.travel_ledger.presences()
+                if row["origin_world_id"] == incoming["origin_world_id"]
+                and row["origin_npc_id"] == incoming["origin_npc_id"]
+                and row["status"] == "active"
+            ]
+            if rows:
+                npc_id = self._local_npc_id(incoming)
+                npc = self.npcs.get(npc_id) or rows[0]["payload"].copy()
+                npc["npc_id"] = npc_id
+                npc.setdefault("slot", 0)
+                npc.setdefault("facing", 0)
+                npc.setdefault("moving", False)
+                npc.setdefault("working", False)
+                npc.setdefault("current_action", "idle")
+                npc.setdefault("pending_action", None)
+                npc.setdefault("task_label", "Llegando por el Portal")
+                npc.setdefault("wait_ticks", 0)
+                npc.setdefault("work_ticks", 0)
+                npc.setdefault("boost_ticks", 0)
+                npc.setdefault("bubble_ticks", 0)
+                npc.setdefault("speech_ticks", 0)
+                npc.setdefault("reward_ticks", 0)
+                npc.setdefault("celebrate_ticks", 0)
+                if accepted or npc.get("node") not in self.nodes:
+                    # Spawn cleanly at THIS world's Stone Portal Archway!
+                    px, py = self._slot_pos("portal", int(npc.get("slot", 0)))
+                    npc["node"] = "portal"
+                    npc["x"], npc["y"] = px, py
+                    npc["path"] = find_path("portal", "hub")[1:]
+                    npc["working"] = False
+                    npc["pending_action"] = "chat"
+                    npc["celebrate_ticks"] = 30
+                    visited = list(npc.get("visited_worlds") or [])
+                    if self.world_id != npc["origin_world_id"] and self.world_id not in visited:
+                        visited.append(self.world_id)
+                    if operation["source"] not in visited and operation["source"] != npc["origin_world_id"]:
+                        visited.append(operation["source"])
+                    npc["visited_worlds"] = visited[-8:]
+
+                    if accepted:
+                        if npc["origin_world_id"] == self.world_id:
+                            npc["credits"] = int(npc.get("credits", 25)) + 25
+                            npc["mood"] = clamp(float(npc.get("mood", 80)) + 22)
+                            npc["speech"] = f"¡De vuelta de {operation['source']} con recuerdos!"
+                            npc["speech_ticks"] = 32
+                            npc["reward_text"] = "🏠 +25 🪙 Viajero"
+                            npc["reward_ticks"] = 28
+                        else:
+                            # Cultural gift from visiting ambassador!
+                            self.resources["wood"] += 5
+                            self.resources["stone"] += 5
+                            self.resources["food"] += 5
+                            npc["mood"] = clamp(float(npc.get("mood", 80)) + 20)
+                            npc["speech"] = f"¡Saludos desde {npc['origin_world_id']}! 🎁"
+                            npc["speech_ticks"] = 34
+                            npc["reward_text"] = f"🌍 {npc['origin_world_id']}"
+                            npc["reward_ticks"] = 28
+
+                self._enrich_npc(npc)
+                self._register_travel_npc(npc)
+                self.npcs[npc_id] = npc
+                if self.travel_ledger is not None:
+                    self.travel_ledger.save_active(npc)
+
+            if accepted:
+                self._record_transit_fx("arrive", npc if rows else incoming, operation["source"])
+                gift_note = " (+5🪵 +5🪨 +5🌾 de cortesía)" if incoming.get("origin_world_id") != self.world_id else " (+25🪙 de su viaje)"
+                self._persist_event(
+                    npc_id if rows else incoming["npc_id"], "travel_arrive", "portal",
+                    message=f"🌍 {incoming['name']} llegó por el Portal desde {operation['source']}{gift_note}",
+                    extra={
+                        "operation_id": operation["operation_id"],
+                        "source": operation["source"],
+                        "origin_world_id": incoming["origin_world_id"],
+                        "origin_npc_id": incoming["origin_npc_id"],
+                    },
+                )
+                self._persist_state()
+            if rows:
+                await self._broadcast()
+
+    def _register_travel_npc(self, npc: dict[str, Any]) -> None:
+        assert self.conn is not None
+        self.conn.execute("""
+            INSERT INTO npcs (npc_id, world_id, name, role, color, hunger, energy, mood, credits, x, y, current_action)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (world_id, npc_id) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role,
+                color = EXCLUDED.color, hunger = EXCLUDED.hunger, energy = EXCLUDED.energy,
+                mood = EXCLUDED.mood, credits = EXCLUDED.credits, x = EXCLUDED.x, y = EXCLUDED.y,
+                current_action = EXCLUDED.current_action, updated_at = NOW()
+        """, (npc["npc_id"], self.world_id, npc["name"], npc["role"], npc["color"],
+              npc["hunger"], npc["energy"], npc["mood"], npc["credits"], npc["x"], npc["y"],
+              npc["current_action"]))
+
     def _station_pos(self, act: str, n: dict[str, Any]) -> tuple[float, float, int]:
         slot = n["slot"]
+        sites = self.layout["sites"]
         if act == "sleep":
             key = "sleep_house2" if n["node"] == "house2" else "sleep_house1"
-            tx, ty, facing = WORK_STATIONS[key][slot % 4]
+            tx, ty, facing = self.work_stations[key][slot % 4]
             return (tx / MAP_TW, ty / MAP_TH, facing)
         if act == "build":
             target_id = n.get("pending_target") or n["node"]
             target = self._next_building() or {}
-            btx, bty = target.get("site", TILE_NODES.get(target.get("base", target_id), TILE_NODES["hub"]))
+            site_key = target.get("id") if target.get("id") in sites else target.get("base", target_id)
+            if site_key in sites and len(sites[site_key]) == 2:
+                btx, bty = float(sites[site_key][0]) + 1.5, float(sites[site_key][1]) + 2.0
+            else:
+                btx, bty = self.tile_nodes.get(target.get("base", target_id), self.tile_nodes["hub"])
             offsets = [(-1.3, 0.4, 3), (1.3, 0.4, 2), (-0.7, 1.1, 1), (0.7, 1.1, 1)]
             ox, oy, facing = offsets[slot % 4]
             return ((btx + ox) / MAP_TW, (bty + oy) / MAP_TH, facing)
-        if act == "chat" and n["node"] in ("east_village", "south_village"):
-            tx, ty = TILE_NODES[n["node"]]
+        if act == "chat" and n["node"] in ("east_village", "south_village", "portal"):
+            tx, ty = self.tile_nodes[n["node"]]
             return ((tx + (slot % 2 - 0.5)) / MAP_TW, (ty + 0.5) / MAP_TH, 0)
-        local_stations = {
-            ("farm", "south_village"): (27.0, 32.0),
-            ("trade", "east_village"): (51.0, 15.0),
-            ("mine", "south_village"): (12.0, 30.0),
-        }
-        if (act, n["node"]) in local_stations:
-            tx, ty = local_stations[(act, n["node"])]
-            return ((tx + (slot % 2 - 0.5)) / MAP_TW, (ty + 0.4) / MAP_TH, 0)
-        if act in WORK_STATIONS:
-            idx = n.get("station_idx", slot) % len(WORK_STATIONS[act])
-            tx, ty, facing = WORK_STATIONS[act][idx]
+        if (act, n["node"]) == ("farm", "south_village"):
+            sf = sites["south_farm"]
+            return ((float(sf[0]) + 1.5 + (slot % 2 - 0.5)) / MAP_TW, (float(sf[1]) + 2.4) / MAP_TH, 0)
+        if (act, n["node"]) == ("trade", "east_village"):
+            em = sites["east_market"]
+            return ((float(em[0]) + 2.5 + (slot % 2 - 0.5)) / MAP_TW, (float(em[1]) + 2.0) / MAP_TH, 0)
+        if (act, n["node"]) == ("mine", "south_village"):
+            sw = sites["south_workshop"]
+            return ((float(sw[0]) + 1.8 + (slot % 2 - 0.5)) / MAP_TW, (float(sw[1]) + 2.6) / MAP_TH, 0)
+        if act in self.work_stations:
+            idx = n.get("station_idx", slot) % len(self.work_stations[act])
+            tx, ty, facing = self.work_stations[act][idx]
             return (tx / MAP_TW, ty / MAP_TH, facing)
         sx, sy = self._slot_pos(n["node"], slot)
         return (sx, sy, 0)
@@ -388,6 +678,8 @@ class WorldStore:
                 self._bootstrap_db()
                 return
             except Exception as exc:
+                self.close_db()
+                self.db_mode = "memory"
                 log.warning("DB connect attempt %d failed: %s", attempt, exc)
                 time.sleep(1.5)
         log.error("Falling back to memory mode.")
@@ -432,7 +724,13 @@ class WorldStore:
                     self.resources = {k: int(v) for k, v in sig["resources"].items()}
                 if isinstance(sig.get("unlocked_buildings"), list):
                     valid_ids = {b["id"] for b in BUILDINGS}
-                    self.unlocked_buildings = [b for b in sig["unlocked_buildings"] if isinstance(b, str) and (b in valid_ids or re.fullmatch(r"(?:farm|market|workshop|east_village|south_village)_(?:[2-9]|[1-9][0-9]+)", b))]
+                    self.unlocked_buildings = [
+                        b for b in sig["unlocked_buildings"]
+                        if isinstance(b, str) and (
+                            b in valid_ids
+                            or re.fullmatch(r"(?:farm|market|workshop|east_village|south_village)_(?:[2-9]|[1-9][0-9]+)", b)
+                        )
+                    ]
                 if isinstance(sig.get("weather"), str):
                     self.weather = sig["weather"]
 
@@ -462,9 +760,10 @@ class WorldStore:
             for key in ("hunger", "energy", "mood", "credits"):
                 npc[key] = saved[key]
             saved_progress = progress.get(npc["npc_id"], {})
-            for key in ("skills", "skill_xp", "level"):
+            for key in ("skills", "skill_xp", "level", "trips_count", "visited_worlds"):
                 if key in saved_progress:
                     npc[key] = saved_progress[key]
+            self._enrich_npc(npc)
 
         evs = self.conn.execute(
             """
@@ -552,10 +851,13 @@ class WorldStore:
             sig["unlocked_buildings"] = self.unlocked_buildings
             sig["hour"] = round(self.hour, 2)
             sig["weather"] = self.weather
-            sig["npc_progress"] = {
-                npc_id: {key: n[key] for key in ("skills", "skill_xp", "level")}
-                for npc_id, n in self.npcs.items()
-            }
+            prev_prog = dict(sig.get("npc_progress") or {})
+            for npc_id, n in self.npcs.items():
+                prev_prog[npc_id] = {
+                    key: n.get(key)
+                    for key in ("skills", "skill_xp", "level", "trips_count", "visited_worlds")
+                }
+            sig["npc_progress"] = prev_prog
             self.external_signal = sig
             self.conn.execute(
                 """
@@ -566,6 +868,8 @@ class WorldStore:
                 (self.day_count, Jsonb(sig) if Jsonb else None, self.world_id),
             )
             for n in self.npcs.values():
+                if self.travel_ledger is not None:
+                    self.travel_ledger.save_active(n)
                 self.conn.execute(
                     """
                     UPDATE npcs
@@ -584,45 +888,85 @@ class WorldStore:
         for b in BUILDINGS:
             if b["id"] not in self.unlocked_buildings:
                 return b
-        # Upgrade the least developed settlement or building next.
         bases = ("east_village", "south_village", "farm", "market", "workshop")
-        levels = {base: max([1] + [int(item[len(base) + 1:]) for item in self.unlocked_buildings
-                                    if re.fullmatch(re.escape(base) + r"_[0-9]+", item)]) for base in bases}
+        levels = {
+            base: max(
+                [1] + [
+                    int(item[len(base) + 1:])
+                    for item in self.unlocked_buildings
+                    if re.fullmatch(re.escape(base) + r"_[0-9]+", item)
+                ]
+            )
+            for base in bases
+        }
         base = min(bases, key=lambda item: levels[item])
         level = levels[base] + 1
         completed = sum(value - 1 for value in levels.values())
-        names = {"farm": "Huerto", "market": "Mercado", "workshop": "Forja",
-                 "east_village": "Aldea del Este", "south_village": "Aldea del Sur"}
-        bonuses = {"farm": "+3 comida por cosecha", "market": "+10 monedas por venta",
-                   "workshop": "+2 madera y piedra por trabajo", "east_village": "+2 madera por trabajo",
-                   "south_village": "+2 comida por cosecha"}
-        return {"id": f"{base}_{level}", "base": base, "level": level,
-                "name": f"{names[base]} nivel {level}", "wood": min(100000, 75 + completed * 10),
-                "stone": min(100000, 60 + completed * 8), "bonus": bonuses[base]}
+        names = {
+            "farm": "Huerto",
+            "market": "Mercado",
+            "workshop": "Forja",
+            "east_village": "Aldea del Este",
+            "south_village": "Aldea del Sur",
+        }
+        bonuses = {
+            "farm": "+3 comida por cosecha",
+            "market": "+10 monedas por venta",
+            "workshop": "+2 madera y piedra por trabajo",
+            "east_village": "+2 madera por trabajo",
+            "south_village": "+2 comida por cosecha",
+        }
+        return {
+            "id": f"{base}_{level}",
+            "base": base,
+            "level": level,
+            "name": f"{names[base]} nivel {level}",
+            "wood": min(100000, 75 + completed * 10),
+            "stone": min(100000, 60 + completed * 8),
+            "bonus": bonuses[base],
+        }
 
     def _gain_xp(self, n: dict[str, Any], action: str) -> None:
         skill = SKILL_FOR_ACTION.get(action)
         if not skill:
             return
+        self._enrich_npc(n)
         tower_bonus = 6 if "tower" in self.unlocked_buildings else 0
-        n["skill_xp"][skill] = n["skill_xp"].get(skill, 0) + random.randint(15, 23) + tower_bonus
+        raw_xp = random.randint(15, 23) + tower_bonus
+        if "wonder" in self.unlocked_buildings:
+            raw_xp = int(raw_xp * 1.5)
+        if n.get("origin_world_id") != self.world_id:
+            # Cultural exchange bonus when working as a visitor in another world!
+            raw_xp = int(raw_xp * 1.45)
+
+        n["skill_xp"][skill] = n["skill_xp"].get(skill, 0) + raw_xp
         cur = n["skills"].get(skill, 1)
         needed = cur * 42
         if n["skill_xp"][skill] >= needed:
             n["skill_xp"][skill] -= needed
             n["skills"][skill] = cur + 1
-            n["level"] = 1 + sum(v - 1 for v in n["skills"].values())
-            n["celebrate_ticks"] = 22
-            n["bubble"] = "⭐"
+            old_tier = n.get("rank_tier", 0)
+            self._enrich_npc(n)
+            new_tier = n.get("rank_tier", 0)
+            n["celebrate_ticks"] = 28 if new_tier > old_tier else 22
+            n["bubble"] = n["rank_badge"] if new_tier > old_tier else "⭐"
             n["bubble_ticks"] = 24
-            n["reward_text"] = f"⭐ {skill.capitalize()} Nv.{cur + 1}"
-            n["reward_ticks"] = 24
+            n["reward_text"] = (
+                f"{n['rank_title']}!"
+                if new_tier > old_tier
+                else f"⭐ {skill.capitalize()} Nv.{cur + 1}"
+            )
+            n["reward_ticks"] = 26
             self._persist_event(
                 n["npc_id"], "level_up", skill, value=cur + 1,
-                message=f"⭐ {n['name']} subió {skill} a nivel {cur + 1}",
+                message=f"⭐ {n['name']} subió {skill} a nivel {cur + 1} ({n['rank_title']})",
             )
 
     def _set_task(self, n: dict[str, Any], act: str, dest: str, label: str, target_id: str | None = None) -> None:
+        if dest not in self.nodes:
+            dest = "hub"
+        if n.get("node") not in self.nodes:
+            n["node"] = "hub"
         n["pending_action"] = act
         n["pending_target"] = target_id
         n["working"] = False
@@ -638,26 +982,28 @@ class WorldStore:
     def _assign_next_task(self, n: dict[str, Any]) -> None:
         is_night = self.hour >= 21.5 or self.hour < 5.5
 
-        # Priority 1: survival needs
+        # Priority 1: survival needs (staggered night rest so the village stays lively at dusk & dawn!)
         if n["hunger"] > 62 and self.resources["food"] > 0:
             self._set_task(n, "eat", "house1", "Hambriento → a comer")
             return
-        if n["energy"] < 26 or (is_night and n["energy"] < 82):
+        night_sleep_thresh = 54 + (int(n.get("slot", 0)) % 4) * 7
+        if n["energy"] < 26 or (is_night and n["energy"] < night_sleep_thresh):
             dest = "house2" if ("house2" in self.unlocked_buildings and n["slot"] % 2 == 1) else "house1"
-            lbl = "Noche → a dormir" if is_night else "Agotado → a descansar"
+            lbl = "Noche → a descansar" if is_night else "Agotado → a descansar"
             self._set_task(n, "sleep", dest, lbl)
             return
 
-        # Unhappy villagers take a social break before returning to work.
+        # Unhappy villagers take a social break (or visit Torii sanctuary!)
         if n["mood"] < MOOD_LOW:
-            self._set_task(n, "chat", "hub", "Desanimado → a charlar 💬")
+            dest = "torii" if ("torii" in self.unlocked_buildings and random.random() < 0.4) else "hub"
+            self._set_task(n, "chat", dest, "Desanimado → a charlar 💬")
             return
 
         # Priority 2: cooperative Age of Empires construction when resources ready!
         nxt = self._next_building()
         if nxt and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
             dest = nxt.get("base", nxt["id"])
-            dest = dest if dest in NODES else "hub"
+            dest = dest if dest in self.nodes else "hub"
             self._set_task(n, "build", dest, f"Construir {nxt['name']}", target_id=nxt["id"])
             return
 
@@ -666,33 +1012,45 @@ class WorldStore:
         w_mine = 1.3 + (2.7 if nxt and self.resources["stone"] < nxt["stone"] else 0.0)
         food_target = max(40, len(self.npcs) * 20)
         w_farm = (2.4 if self.resources["food"] < 15 else 1.2) if "farm" in self.unlocked_buildings and self.resources["food"] < food_target else 0.0
+        w_fish = (1.8 if self.resources["food"] < 25 else 1.05) if "dock" in self.unlocked_buildings else 0.0
         w_trade = 1.5 if "market" in self.unlocked_buildings else 0.0
-        w_chat = (1.6 if self.weather == "festival" else 0.85) if not is_night else 0.2
+        w_chat = (1.7 if self.weather == "festival" else (1.3 if 19.2 <= self.hour <= 21.2 else 0.85)) if not is_night else 0.2
 
         role_low = n["role"].lower()
         if "carpint" in role_low or "leñad" in role_low or "explor" in role_low:
             w_chop *= 1.35
-        elif "agric" in role_low or "panad" in role_low or "chef" in role_low:
+        elif "agric" in role_low or "panad" in role_low or "chef" in role_low or "herbor" in role_low:
             if w_farm > 0:
                 w_farm *= 1.45
+        elif "pesc" in role_low:
+            if w_fish > 0:
+                w_fish *= 1.7
         elif "comerc" in role_low:
             if w_trade > 0:
                 w_trade *= 1.5
 
-        choices = [(k, w) for k, w in [("chop", w_chop), ("mine", w_mine), ("farm", w_farm), ("trade", w_trade), ("chat", w_chat)] if w > 0]
+        choices = [
+            (k, w) for k, w in [
+                ("chop", w_chop), ("mine", w_mine), ("farm", w_farm),
+                ("fish", w_fish), ("trade", w_trade), ("chat", w_chat),
+            ] if w > 0
+        ]
         act = random.choices([k for k, _ in choices], weights=[w for _, w in choices], k=1)[0]
 
+        chat_spots = ["hub"] + (["well"] if "well" in self.unlocked_buildings else []) + (["torii"] if "torii" in self.unlocked_buildings else []) + [v for v in ("east_village", "south_village") if v in self.unlocked_buildings]
         dest_map = {
             "chop": "forest",
             "mine": random.choice(["quarry"] + (["south_village"] if "south_workshop" in self.unlocked_buildings else [])),
             "farm": random.choice(["farm"] + (["south_village"] if "south_farm" in self.unlocked_buildings else [])),
+            "fish": "dock",
             "trade": random.choice(["market"] + (["east_village"] if "east_market" in self.unlocked_buildings else [])),
-            "chat": random.choice(["hub"] + (["well"] if "well" in self.unlocked_buildings else []) + [v for v in ("east_village", "south_village") if v in self.unlocked_buildings]),
+            "chat": random.choice(chat_spots),
         }
         label_map = {
             "chop": "Hacia el bosque 🪵",
             "mine": "Hacia la cantera 🪨",
             "farm": "Hacia el huerto 🌾",
+            "fish": "Hacia el embarcadero 🎣",
             "trade": "Hacia el mercado 🪙",
             "chat": "Hacia la plaza 💬",
         }
@@ -701,13 +1059,14 @@ class WorldStore:
             label_map[act] = "Hacia la aldea del Sur 🌾"
         elif dest == "east_village":
             label_map[act] = "Hacia la aldea del Este 🏘️"
+        elif dest == "torii":
+            label_map[act] = "Hacia el Santuario Torii ⛩️"
         self._set_task(n, act, dest, label_map[act])
 
     def _begin_work(self, n: dict[str, Any]) -> None:
         act = n["pending_action"]
         if not act:
             return
-        # Check if building was already finished by another cooperative villager while walking
         if act == "build":
             nxt = self._next_building()
             if not nxt or nxt["id"] != n.get("pending_target") or self.resources["wood"] < nxt["wood"] or self.resources["stone"] < nxt["stone"]:
@@ -735,21 +1094,29 @@ class WorldStore:
             "chop": "Talando madera…",
             "mine": "Picando mineral…",
             "farm": "Cuidando cultivos…",
+            "fish": "Pescando en la laguna…",
             "build": f"Construyendo {(self._next_building() or {}).get('name', 'obra')}…",
             "eat": "Comiendo junto al horno…",
             "sleep": "Durmiendo plácidamente…",
             "trade": "Negociando en el puesto…",
-            "chat": "Charlando en la plaza…",
+            "chat": "Charlando animadamente…",
         }
         n["task_label"] = work_labels.get(act, "Trabajando…")
 
         if act == "chat":
             others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
             partner = min(others, key=lambda o: (o["x"] - n["x"]) ** 2 + (o["y"] - n["y"]) ** 2) if others else None
-            pair = random.choice(SOCIAL_LINES)
+            if n.get("origin_world_id") != self.world_id:
+                pair = random.choice([
+                    (f"¡Vengo de {n['origin_world_id']}!", "¡Bienvenido a nuestra tierra!"),
+                    (f"En {n['origin_world_id']} los ríos son distintos.", "¡Cuéntanos más de tu aldea!"),
+                    ("¡Qué hospitalaria es esta aldea!", "¡Aquí tienes tu segunda casa!"),
+                ])
+            else:
+                pair = random.choice(SOCIAL_LINES)
             n["speech"] = pair[0]
             n["speech_ticks"] = dur + 8
-            if partner and ((partner["x"] - n["x"]) ** 2 + (partner["y"] - n["y"]) ** 2) < 0.05:
+            if partner and ((partner["x"] - n["x"]) ** 2 + (partner["y"] - n["y"]) ** 2) < 0.06:
                 partner["speech"] = pair[1]
                 partner["speech_ticks"] = dur + 8
 
@@ -761,14 +1128,20 @@ class WorldStore:
         n["working"] = False
         n["action_progress"] = 0.0
         n["current_action"] = "idle"
+        self._enrich_npc(n)
 
-        workshop_bonus = (1 if "workshop" in self.unlocked_buildings else 0) + 2 * sum(bool(re.fullmatch(r"workshop_[0-9]+", b)) for b in self.unlocked_buildings)
+        workshop_bonus = (1 if "workshop" in self.unlocked_buildings else 0) + 2 * sum(
+            bool(re.fullmatch(r"workshop_[0-9]+", b)) for b in self.unlocked_buildings
+        )
+        zen_factor = 0.72 if "torii" in self.unlocked_buildings else 1.0
 
-        if act in ("chop", "mine", "farm"):
-            n["mood"] = clamp(n["mood"] - WORK_MOOD_COST[act])
+        if act in ("chop", "mine", "farm", "fish"):
+            n["mood"] = clamp(n["mood"] - WORK_MOOD_COST[act] * zen_factor)
 
         if act == "chop":
-            gain = 2 + n["skills"].get("tala", 1) + workshop_bonus + (2 * sum(bool(re.fullmatch(r"east_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings))
+            gain = 2 + n["skills"].get("tala", 1) + workshop_bonus + (
+                2 * sum(bool(re.fullmatch(r"east_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings)
+            )
             self.resources["wood"] += gain
             n["energy"] = clamp(n["energy"] - 7)
             n["task_label"] = f"Taló +{gain} madera"
@@ -787,12 +1160,22 @@ class WorldStore:
             n["reward_ticks"] = 20
             self._gain_xp(n, "mine")
             location = "aldea_sur" if n["node"] == "south_village" else "cantera"
-            self._persist_event(n["npc_id"], "mine", location, value=gain, message=f"{n['name']} extrajo +{gain} piedra" + (" en la aldea del Sur" if location == "aldea_sur" else ""))
+            self._persist_event(
+                n["npc_id"], "mine", location, value=gain,
+                message=f"{n['name']} extrajo +{gain} piedra" + (" en la aldea del Sur" if location == "aldea_sur" else ""),
+            )
 
         elif act == "farm":
             mult = 2 if "windmill" in self.unlocked_buildings else 1
             rain_bonus = 2 if self.weather == "rain" else 0
-            gain = (2 + n["skills"].get("agricultura", 1)) * mult + rain_bonus + (3 * sum(bool(re.fullmatch(r"farm_[0-9]+", b)) for b in self.unlocked_buildings)) + (2 * sum(bool(re.fullmatch(r"south_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings)) + (2 if "east_bakery" in self.unlocked_buildings else 0) + (3 if "south_farm" in self.unlocked_buildings else 0)
+            gain = (
+                (2 + n["skills"].get("agricultura", 1)) * mult
+                + rain_bonus
+                + (3 * sum(bool(re.fullmatch(r"farm_[0-9]+", b)) for b in self.unlocked_buildings))
+                + (2 * sum(bool(re.fullmatch(r"south_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings))
+                + (2 if "east_bakery" in self.unlocked_buildings else 0)
+                + (3 if "south_farm" in self.unlocked_buildings else 0)
+            )
             self.resources["food"] += gain
             self.crop_stage = 0.22
             n["energy"] = clamp(n["energy"] - 5)
@@ -802,6 +1185,22 @@ class WorldStore:
             self._gain_xp(n, "farm")
             self._persist_event(n["npc_id"], "farm", "huerto", value=gain, message=f"{n['name']} cosechó +{gain} comida")
 
+        elif act == "fish":
+            fish_food = 3 + n["skills"].get("pesca", 1) + (2 if self.weather == "rain" else 0)
+            fish_gold = 5 + n["skills"].get("pesca", 1) * 2
+            self.resources["food"] += fish_food
+            n["credits"] += fish_gold
+            n["mood"] = clamp(n["mood"] + 10)
+            n["energy"] = clamp(n["energy"] - 4)
+            n["task_label"] = f"Pescó +{fish_food}🐟 +{fish_gold}🪙"
+            n["reward_text"] = f"🎣 +{fish_food}🐟"
+            n["reward_ticks"] = 22
+            self._gain_xp(n, "fish")
+            self._persist_event(
+                n["npc_id"], "fish", "embarcadero", value=fish_food,
+                message=f"🎣 {n['name']} pescó en la laguna (+{fish_food} comida, +{fish_gold} monedas)",
+            )
+
         elif act == "build":
             nxt = self._next_building()
             if nxt and (target_id is None or nxt["id"] == target_id) and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
@@ -809,7 +1208,7 @@ class WorldStore:
                 self.resources["stone"] -= nxt["stone"]
                 self.unlocked_buildings.append(nxt["id"])
                 self.build_progress.pop(nxt["id"], None)
-                n["mood"] = clamp(n["mood"] - WORK_MOOD_COST["build"])
+                n["mood"] = clamp(n["mood"] - WORK_MOOD_COST["build"] * zen_factor)
                 for villager in self.npcs.values():
                     villager["mood"] = clamp(villager["mood"] + 12)
                 n["celebrate_ticks"] = 26
@@ -848,7 +1247,12 @@ class WorldStore:
             self._persist_event(n["npc_id"], "sleep", n["node"], value=bonus, message=f"{n['name']} descansó en {n['node']}")
 
         elif act == "trade":
-            gain = random.randint(10, 20) + n["skills"].get("comercio", 1) * 3 + (10 * sum(bool(re.fullmatch(r"market_[0-9]+", b)) for b in self.unlocked_buildings)) + (8 if "east_market" in self.unlocked_buildings else 0)
+            gain = (
+                random.randint(10, 20)
+                + n["skills"].get("comercio", 1) * 3
+                + (10 * sum(bool(re.fullmatch(r"market_[0-9]+", b)) for b in self.unlocked_buildings))
+                + (8 if "east_market" in self.unlocked_buildings else 0)
+            )
             n["credits"] += gain
             n["mood"] = clamp(n["mood"] + 6)
             n["reward_text"] = f"+{gain} 🪙"
@@ -856,15 +1260,19 @@ class WorldStore:
             n["task_label"] = f"Vendió por +{gain} 🪙"
             self._gain_xp(n, "trade")
             location = "aldea_este" if n["node"] == "east_village" else "mercado"
-            self._persist_event(n["npc_id"], "trade", location, value=gain, message=f"{n['name']} comerció (+{gain} monedas)" + (" en la aldea del Este" if location == "aldea_este" else ""))
+            self._persist_event(
+                n["npc_id"], "trade", location, value=gain,
+                message=f"{n['name']} comerció (+{gain} monedas)" + (" en la aldea del Este" if location == "aldea_este" else ""),
+            )
 
         elif act == "chat":
-            well_bonus = 4 if "well" in self.unlocked_buildings else 0
+            well_bonus = (4 if "well" in self.unlocked_buildings else 0) + (6 if n["node"] == "torii" else 0)
             n["mood"] = clamp(n["mood"] + 22 + well_bonus)
             n["task_label"] = "Charla animada"
-            self._persist_event(n["npc_id"], "chat", "plaza", value=1, message=f"{n['name']}: \"{n['speech'] or '¡Buen día!'}\"")
+            loc = "santuario" if n["node"] == "torii" else "plaza"
+            self._persist_event(n["npc_id"], "chat", loc, value=1, message=f"{n['name']}: \"{n['speech'] or '¡Buen día!'}\"")
 
-        n["wait_ticks"] = max(4, int(10 / max(1.0, self.speed * 0.5)))
+        n["wait_ticks"] = 2
 
     async def step(self) -> None:
         async with self._lock:
@@ -872,13 +1280,11 @@ class WorldStore:
                 return
             self.tick_count += 1
 
-            # Simulated 24h day/night clock
             self.hour += 0.022 * self.speed
             if self.hour >= 24.0:
                 self.hour -= 24.0
                 self.day_count += 1
 
-            # Weather, crop growth, tree regrowth & transient banners
             if self.weather_ticks > 0:
                 self.weather_ticks -= 1
                 if self.weather_ticks == 0:
@@ -889,6 +1295,10 @@ class WorldStore:
                     self.stimulus_banner = None
             if self.supply_chest_ticks > 0:
                 self.supply_chest_ticks -= 1
+            if self.travel_transits:
+                for tr in self.travel_transits:
+                    tr["ttl"] -= 1
+                self.travel_transits = [tr for tr in self.travel_transits if tr["ttl"] > 0]
 
             if "farm" in self.unlocked_buildings:
                 growth_rate = 0.009 if self.weather == "rain" else 0.0045
@@ -907,12 +1317,11 @@ class WorldStore:
                     n["hunger"] = clamp(n["hunger"] + 0.48 * self.speed * dt_scale)
                     n["energy"] = clamp(n["energy"] - 0.36 * self.speed * dt_scale)
                 else:
-                    # Smooth live energy recovery while visibly sleeping!
                     n["energy"] = clamp(n["energy"] + 1.2 * self.speed * dt_scale)
 
                 n["slow"] = (n["hunger"] > 66 or n["energy"] < 24) and n["boost_ticks"] <= 0
                 for timer_key in ("bubble_ticks", "speech_ticks", "reward_ticks", "celebrate_ticks", "boost_ticks"):
-                    if n[timer_key] > 0:
+                    if n.get(timer_key, 0) > 0:
                         n[timer_key] -= 1
 
                 # Phase A: walking along road graph
@@ -922,7 +1331,8 @@ class WorldStore:
                     dx = tx - n["x"]
                     dy = ty - n["y"]
                     dist = (dx * dx + dy * dy) ** 0.5
-                    speed_mult = 1.45 if n["boost_ticks"] > 0 else (0.50 if n["slow"] else 1.0)
+                    rank_speed = 1.0 + min(0.18, n.get("rank_tier", 0) * 0.04)
+                    speed_mult = 1.45 if n["boost_ticks"] > 0 else (0.50 if n["slow"] else rank_speed)
                     step_len = 0.0046 * self.speed * speed_mult
                     if abs(dx) > abs(dy):
                         n["facing"] = 2 if dx < 0 else 3
@@ -943,7 +1353,7 @@ class WorldStore:
                             n["moving"] = False
                             self._begin_work(n)
 
-                # Phase B: actively performing animated on-site work!
+                # Phase B: actively performing animated on-site work
                 elif n["working"]:
                     n["moving"] = False
                     n["work_ticks_left"] -= 1
@@ -1011,6 +1421,7 @@ class WorldStore:
                     "chop": ("forest", "Orden: ir a talar 🪵"),
                     "mine": ("quarry", "Orden: ir a cantera 🪨"),
                     "farm": ("farm" if "farm" in self.unlocked_buildings else "forest", "Orden: cosechar 🌾"),
+                    "fish": ("dock" if "dock" in self.unlocked_buildings else "hub", "Orden: ir a pescar 🎣"),
                     "trade": ("market" if "market" in self.unlocked_buildings else "hub", "Orden: comerciar 🪙"),
                     "sleep": ("house2" if "house2" in self.unlocked_buildings and n["slot"] % 2 == 1 else "house1", "Orden: ir a descansar 💤"),
                     "chat": ("hub", "Orden: ir a charlar 💬"),
@@ -1020,7 +1431,7 @@ class WorldStore:
                     if nxt:
                         if self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
                             dest = nxt.get("base", nxt["id"])
-                            self._set_task(n, "build", dest if dest in NODES else "hub", f"Orden: construir {nxt['name']}", target_id=nxt["id"])
+                            self._set_task(n, "build", dest if dest in self.nodes else "hub", f"Orden: construir {nxt['name']}", target_id=nxt["id"])
                             n["speech"] = f"¡Voy a construir {nxt['name']}!"
                         else:
                             need_wood = self.resources["wood"] < nxt["wood"]
@@ -1028,8 +1439,11 @@ class WorldStore:
                             self._set_task(n, act_g, "forest" if need_wood else "quarry", f"Reuniendo para {nxt['name']}")
                             n["speech"] = f"Faltan recursos para {nxt['name']}, ¡voy!"
                 elif task in dest_for:
-                    actual_act = "chop" if (task == "farm" and "farm" not in self.unlocked_buildings) else (
-                        "chat" if (task == "trade" and "market" not in self.unlocked_buildings) else task
+                    actual_act = (
+                        "chop" if (task == "farm" and "farm" not in self.unlocked_buildings)
+                        else "chat" if (task == "fish" and "dock" not in self.unlocked_buildings)
+                        else "chat" if (task == "trade" and "market" not in self.unlocked_buildings)
+                        else task
                     )
                     dest, lbl = dest_for[task]
                     self._set_task(n, actual_act, dest, lbl)
@@ -1044,7 +1458,10 @@ class WorldStore:
                 n["celebrate_ticks"] = 12
                 n["bubble"] = "👋"
                 n["bubble_ticks"] = 20
-                n["speech"] = random.choice(["¡Hola! 👋", "¡Qué gran día en el valle!", "¡Seguimos construyendo!", "¡Todo persiste en Postgres!"])
+                if n.get("origin_world_id") != self.world_id:
+                    n["speech"] = f"¡Saludos desde {n['origin_world_id']}! 👋"
+                else:
+                    n["speech"] = random.choice(["¡Hola! 👋", "¡Qué gran día en el valle!", "¡Seguimos creciendo!", "¡Todo persiste en Postgres!"])
                 n["speech_ticks"] = 22
                 self._persist_event(n["npc_id"], "chat", n["node"], value=1, message=f"👋 Saludaste a {n['name']}")
 
@@ -1107,6 +1524,11 @@ class WorldStore:
 
     async def reset_village(self) -> dict[str, Any]:
         async with self._lock:
+            if self.travel_ledger is not None and any(
+                row["status"] != "active" or row["origin_world_id"] != self.world_id
+                for row in self.travel_ledger.presences()
+            ):
+                raise HTTPException(status_code=409, detail="No se puede reiniciar con viajes pendientes o visitantes")
             self.day_count = 1
             self.hour = 8.5
             start_res = self.config.get("starting_resources") or {}
@@ -1121,6 +1543,7 @@ class WorldStore:
             self.weather_ticks = 0
             self.felled_trees = {}
             self.crop_stage = 0.35
+            self.travel_transits = []
             self._init_npcs()
             self._persist_event("system", "reset", "aldea", value=1, message="↺ Aldea reiniciada a Día 1 (1 casa inicial)")
             self._persist_state()
@@ -1220,7 +1643,6 @@ class WorldStore:
             except Exception as exc:
                 log.warning("SQL telemetry fallback: %s", exc)
 
-        # In-memory fallback so local dev without Docker still displays live tables
         by_act: dict[str, dict[str, Any]] = {}
         for e in self.recent_events:
             a = e["action"]
@@ -1274,16 +1696,24 @@ class WorldStore:
     def snapshot(self) -> dict[str, Any]:
         hh = int(self.hour)
         mm = int((self.hour - hh) * 60)
+        era = compute_village_era(len(self.unlocked_buildings))
         return {
             "world": {
                 "world_id": self.world_id,
                 "name": self.config["name"],
                 "theme": self.config.get("theme", "village"),
                 "season": self.config.get("season", "spring"),
+                "seed": self.config.get("seed", ""),
+                "biome": self.layout.get("biome", "emerald_valley"),
+                "biome_label": self.layout.get("biome_label", "Valle Esmeralda"),
+                "archetype": self.layout.get("archetype", "classic_valley"),
+                "archetype_label": self.layout.get("archetype_label", "Valle Clásico"),
                 "grid": {"width": int(MAP_TW), "height": int(MAP_TH)},
                 "palette": self.config.get("palette", {}),
+                "layout": self.layout,
             },
             "state": {
+                "era": era,
                 "resources": self.resources,
                 "unlocked_buildings": self.unlocked_buildings,
                 "all_buildings": BUILDINGS,
@@ -1302,8 +1732,28 @@ class WorldStore:
                 "speed": self.speed,
                 "db_mode": self.db_mode,
             },
-            "npcs": list(self.npcs.values()),
+            "npcs": [self._enrich_npc(n) for n in self.npcs.values()],
             "events": self.recent_events[:18],
+            "travel": {
+                "enabled": bool(self.travel_ledger and TRAVEL_TOKEN and TRAVEL_PEERS),
+                "peers": list(TRAVEL_PEERS),
+                "transits": list(self.travel_transits),
+                "away": [
+                    {
+                        "origin_world_id": row["origin_world_id"],
+                        "origin_npc_id": row["origin_npc_id"],
+                        "name": row["payload"]["name"],
+                        "status": row["status"],
+                        "destination": row["destination"],
+                    }
+                    for row in self.travel_ledger.presences() if row["status"] != "active"
+                ] if self.travel_ledger else [],
+                "stranded": [
+                    {"name": row["payload"]["name"], "origin_world_id": row["origin_world_id"]}
+                    for row in self.travel_ledger.presences()
+                    if row["status"] == "active" and row["unreachable_since"] is not None
+                ] if self.travel_ledger else [],
+            },
         }
 
     async def _broadcast(self) -> None:
@@ -1338,14 +1788,66 @@ async def sim_loop() -> None:
             log.exception("Simulation tick error: %s", exc)
 
 
+async def travel_loop() -> None:
+    while True:
+        await asyncio.sleep(TRAVEL_RETRY_SECONDS)
+        if not store.travel_ledger or not TRAVEL_TOKEN:
+            continue
+        async with store._lock:
+            pending = store.travel_ledger.pending()
+        for operation in pending:
+            url = TRAVEL_PEERS.get(operation["destination"])
+            if not url:
+                continue
+            try:
+                await asyncio.to_thread(_send_travel, url, operation)
+            except (OSError, ValueError, RuntimeError) as exc:
+                log.info("Viaje %s pendiente: %s", operation["operation_id"], exc)
+                continue
+            async with store._lock:
+                store.travel_ledger.confirm(operation["operation_id"])
+                await store._broadcast()
+        await check_stranded_visitors()
+
+
+async def check_stranded_visitors() -> None:
+    async with store._lock:
+        visitors = [
+            npc.copy() for npc in store.npcs.values()
+            if npc["origin_world_id"] != store.world_id and npc["origin_world_id"] in TRAVEL_PEERS
+        ]
+    homes = {npc["origin_world_id"] for npc in visitors}
+    results = await asyncio.gather(*(
+        asyncio.to_thread(_home_reachable, TRAVEL_PEERS[home], home) for home in homes
+    ))
+    reachable = dict(zip(homes, results))
+    for npc in visitors:
+        async with store._lock:
+            current = store.npcs.get(npc["npc_id"])
+            if not current or store.travel_ledger is None:
+                continue
+            elapsed = store.travel_ledger.observe_home(current, reachable=reachable[npc["origin_world_id"]])
+        if elapsed is not None and elapsed >= TRAVEL_STRANDED_SECONDS:
+            try:
+                await store.begin_travel(npc["npc_id"], npc["origin_world_id"])
+            except HTTPException:
+                log.info("El visitante %s ya no está disponible", npc["npc_id"])
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     store.connect_db()
+    if DATABASE_URL and store.conn is None:
+        raise RuntimeError("PostgreSQL no está disponible; no se puede recuperar la presencia de aldeanos")
+    if store.conn is not None:
+        store.enable_travel()
     task = asyncio.create_task(sim_loop())
+    travel_task = asyncio.create_task(travel_loop())
     try:
         yield
     finally:
         task.cancel()
+        travel_task.cancel()
         store.close_db()
 
 
@@ -1371,6 +1873,30 @@ async def get_state() -> dict[str, Any]:
 @app.get("/api/sql")
 async def get_sql() -> dict[str, Any]:
     return store.get_sql_telemetry()
+
+
+@app.post("/api/npcs/{npc_id}/travel")
+async def start_travel(npc_id: str, body: TravelRequest) -> dict[str, str]:
+    if not TRAVEL_TOKEN or body.destination not in TRAVEL_PEERS:
+        raise HTTPException(status_code=400, detail="Destino no configurado")
+    operation = await store.begin_travel(npc_id, body.destination)
+    return {"operation_id": operation["operation_id"], "status": "outgoing"}
+
+
+@app.post("/api/travel/receive")
+async def receive_travel(body: TravelOperation, x_village_token: str | None = Header(default=None)) -> dict[str, str]:
+    if not TRAVEL_TOKEN or not hmac.compare_digest(x_village_token or "", TRAVEL_TOKEN):
+        raise HTTPException(status_code=401, detail="Credencial de aldea inválida")
+    if body.source not in TRAVEL_PEERS or body.destination != store.world_id:
+        raise HTTPException(status_code=400, detail="Aldea de origen o destino no configurada")
+    required = {
+        "origin_world_id", "origin_npc_id", "npc_id", "name", "role", "color", "hunger", "energy",
+        "mood", "credits", "x", "y", "current_action", "slot", "node", "path", "skills",
+    }
+    if not required <= body.npc.keys():
+        raise HTTPException(status_code=422, detail="Aldeano incompleto")
+    await store.accept_travel(body.model_dump())
+    return {"status": "accepted"}
 
 
 @app.post("/api/npcs/{npc_id}/interact")

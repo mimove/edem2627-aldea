@@ -39,7 +39,7 @@ jobs:
 
       - name: Validar sintaxis Python y world.json
         run: |
-          python -m py_compile backend/main.py
+          python -m py_compile backend/*.py tools/*.py tests/*.py
           python -c "
           import json, pathlib
           cfg = json.loads(pathlib.Path('world.json').read_text(encoding='utf-8'))
@@ -82,6 +82,8 @@ jobs:
               assert r2.status_code == 200
               data = r2.json()
               assert 'world' in data and 'state' in data and 'npcs' in data
+              assert 'layout' in data['world'] and 'era' in data['state']
+              assert all('rank_title' in n for n in data['npcs'])
               r3 = client.get('/api/sql')
               assert r3.status_code == 200
               r4 = client.post('/api/stimulus', json={'source': 'ci', 'kind': 'rain', 'value': 10.0})

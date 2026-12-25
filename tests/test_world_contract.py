@@ -6,10 +6,20 @@ import os
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from fastapi import HTTPException
 
-from backend.main import BUILDINGS, NODES, InteractBody, StimulusBody, WorldStore, find_path
+from backend.main import (
+    BUILDINGS,
+    NODES,
+    InteractBody,
+    StimulusBody,
+    WorldStore,
+    compute_npc_rank,
+    compute_village_era,
+    find_path,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,6 +41,25 @@ class VillageBehaviorTests(unittest.TestCase):
         self.assertTrue({"wood", "stone", "food"} <= state["state"]["resources"].keys())
         self.assertIn("next_building", state["state"])
         self.assertTrue({"npc_id", "hunger", "energy", "mood", "skills"} <= state["npcs"][0].keys())
+
+    def test_villagers_expose_their_origin_world(self) -> None:
+        state = self.world.snapshot()
+        self.assertTrue(all(npc.get("origin_world_id") == self.world.world_id for npc in state["npcs"]))
+
+    def test_villagers_expose_a_stable_origin_identifier(self) -> None:
+        state = self.world.snapshot()
+        self.assertTrue(all(npc.get("origin_npc_id") == npc["npc_id"] for npc in state["npcs"]))
+
+    def test_failed_bootstrap_does_not_leave_a_postgres_connection(self) -> None:
+        connection = MagicMock()
+        with patch("backend.main.DATABASE_URL", "postgresql://test"), \
+             patch("backend.main.psycopg.connect", return_value=connection), \
+             patch("backend.main.time.sleep"), \
+             patch.object(self.world, "_bootstrap_db", side_effect=RuntimeError("fallo")):
+            self.world.connect_db()
+        self.assertIsNone(self.world.conn)
+        self.assertEqual(self.world.db_mode, "memory")
+        self.assertEqual(connection.close.call_count, 7)
 
     def test_ration_consumes_food_and_reduces_hunger(self) -> None:
         self.world.resources["food"] = 2
@@ -97,6 +126,83 @@ class VillageBehaviorTests(unittest.TestCase):
         asyncio.run(self.world.apply_stimulus(StimulusBody(source="ci", kind="rain", value=10)))
         self.assertEqual(self.world.weather, "rain")
         self.assertTrue(any(event["action"] == "stimulus" for event in self.world.recent_events))
+
+    def test_fishing_dock_unlocks_fishing_skill_and_food_harvest(self) -> None:
+        self.world.unlocked_buildings.append("dock")
+        before_food = self.world.resources["food"]
+        before_xp = self.npc["skill_xp"].get("pesca", 0)
+        self.npc["node"] = "dock"
+        self.npc["pending_action"] = "fish"
+        self.world._complete_work(self.npc)
+        self.assertGreater(self.world.resources["food"], before_food)
+        self.assertTrue(
+            self.npc["skill_xp"]["pesca"] > before_xp or self.npc["skills"]["pesca"] > 1
+        )
+        self.assertTrue(any(event["action"] == "fish" for event in self.world.recent_events))
+
+    def test_village_eras_and_villager_ranks_with_pets_progress(self) -> None:
+        era1 = compute_village_era(0)
+        era5 = compute_village_era(35)
+        self.assertEqual(era1["tier"], 1)
+        self.assertEqual(era5["tier"], 5)
+        self.assertIn("Legendaria", era5["name"])
+
+        novice = compute_npc_rank({"npc_id": "npc_1", "level": 3})
+        master = compute_npc_rank({"npc_id": "npc_1", "level": 28})
+        legend = compute_npc_rank({"npc_id": "npc_2", "level": 52})
+        self.assertIsNone(novice["pet"])
+        self.assertIsNotNone(master["pet"])
+        self.assertEqual(legend["rank_tier"], 4)
+        self.assertIn("Leyenda", legend["rank_title"])
+        self.assertIsNotNone(legend["pet"])
+
+    def test_portal_arrival_spawns_at_portal_and_grants_cultural_gift(self) -> None:
+        incoming = {
+            "origin_world_id": "aldea-remota",
+            "origin_npc_id": "npc_1",
+            "name": "Valeria Torres",
+            "role": "Exploradora",
+            "sprite": "princess",
+            "color": "#ff7aa2",
+            "hunger": 20.0,
+            "energy": 85.0,
+            "mood": 90.0,
+            "credits": 40,
+            "skills": {"agricultura": 4, "tala": 3, "mineria": 3, "construccion": 4, "comercio": 3, "pesca": 2},
+            "skill_xp": {"agricultura": 0, "tala": 0, "mineria": 0, "construccion": 0, "comercio": 0, "pesca": 0},
+            "level": 14,
+            "trips_count": 1,
+        }
+        self.world.conn = MagicMock()
+        self.world.travel_ledger = MagicMock()
+        self.world.travel_ledger.receive.return_value = True
+        self.world.travel_ledger.presences.return_value = [
+            {
+                "origin_world_id": "aldea-remota",
+                "origin_npc_id": "npc_1",
+                "status": "active",
+                "destination": None,
+                "unreachable_since": None,
+                "payload": dict(incoming),
+            }
+        ]
+        before_wood = self.world.resources["wood"]
+        before_food = self.world.resources["food"]
+        operation = {
+            "operation_id": "op-" + uuid.uuid4().hex,
+            "source": "aldea-remota",
+            "destination": self.world.world_id,
+            "npc": incoming,
+        }
+        asyncio.run(self.world.accept_travel(operation))
+        visitor_id = self.world._local_npc_id(incoming)
+        visitor = self.world.npcs[visitor_id]
+        self.assertEqual(visitor["node"], "portal")
+        self.assertGreaterEqual(visitor["trips_count"], 1)
+        self.assertIn(self.world.world_id, visitor["visited_worlds"])
+        self.assertEqual(self.world.resources["wood"], before_wood + 5)
+        self.assertEqual(self.world.resources["food"], before_food + 5)
+        self.assertTrue(any(tx["kind"] == "arrive" for tx in self.world.travel_transits))
 
 
 @unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL is required for PostgreSQL integration")
