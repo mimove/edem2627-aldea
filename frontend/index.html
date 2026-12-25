@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aldea del Valle · EDEM E2E</title>
-  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/style.css?v=living-villages-1" />
 </head>
 <body>
   <canvas id="worldCanvas"></canvas>
@@ -84,6 +84,8 @@
 
       <div class="insp-skills" id="inspSkills"></div>
 
+      <p class="mood-help">Ánimo bajo: trabaja más lento y busca charlar. 💬</p>
+
       <div class="insp-btns">
         <button class="act-btn" data-cmd="greet" title="Saludar (+ánimo)">👋 Saludar</button>
         <button class="act-btn" data-cmd="feed" title="Dar comida (-hambre)">🍙 Ración</button>
@@ -96,6 +98,7 @@
         <button class="ord-btn" data-task="farm" title="Enviar al huerto">🌾</button>
         <button class="ord-btn" data-task="build" title="Priorizar construcción">🏗️</button>
         <button class="ord-btn" data-task="sleep" title="Enviar a descansar">💤</button>
+        <button class="ord-btn" data-task="chat" title="Enviar a charlar (+ánimo)">💬</button>
       </div>
     </div>
 
@@ -141,6 +144,6 @@
     </div>
   </section>
 
-  <script src="/static/game.js"></script>
+  <script src="/static/game.js?v=living-villages-1"></script>
 </body>
 </html>

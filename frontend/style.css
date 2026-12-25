@@ -379,6 +379,13 @@ body.side-collapsed .hud-side {
 }
 .act-btn:hover { background: rgba(56, 189, 248, 0.26); }
 
+.mood-help {
+  margin: 6px 0;
+  color: #cbd5e1;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
 .insp-orders {
   display: flex;
   align-items: center;
@@ -471,6 +478,15 @@ body.side-collapsed .hud-side {
   grid-template-columns: repeat(3, 1fr);
   gap: 5px;
 }
+.mini-bar-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  margin-bottom: 3px;
+  color: #cbd5e1;
+  font-size: 9px;
+  line-height: 1.2;
+}
 .mini-bar {
   height: 3.5px;
   border-radius: 999px;
@@ -482,7 +498,7 @@ body.side-collapsed .hud-side {
 /* AGE OF EMPIRES BUILDING STRIP */
 .build-strip {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
 }
 .b-pip {
@@ -656,3 +672,5 @@ body.side-collapsed .sql-drawer { right: 14px; }
   .sql-drawer { right: 12px; left: 12px; }
   .sql-body { grid-template-columns: 1fr; }
 }
+
+.act-btn:disabled { opacity: 0.45; cursor: not-allowed; }

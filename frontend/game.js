@@ -2,10 +2,10 @@
   const canvas = document.getElementById('worldCanvas');
   const ctx = canvas.getContext('2d');
 
-  // Native 16-bit pixel-art world: 40 x 23 tiles @ 16px = 640 x 368
+  // Native 16-bit pixel-art world: 80 x 46 tiles @ 16px = 1280 x 736
   const TILE = 16;
-  const MAP_W = 40;
-  const MAP_H = 23;
+  const MAP_W = 80;
+  const MAP_H = 46;
   const VW = MAP_W * TILE;
   const VH = MAP_H * TILE;
 
@@ -105,7 +105,7 @@
   const DEFAULT_SPRITE_ORDER = ['woman', 'hunter', 'villager3', 'noble', 'villager1', 'princess', 'monk', 'villager4'];
   const FOODS = ['foodOnigiri', 'foodNoodle', 'foodMeat', 'foodHoney'];
   const BUILD_ICONS = {
-    farm: '🌾', well: '🪣', market: '🏪', house2: '🏠', windmill: '⚙️', workshop: '⚒️', tower: '📡',
+    farm: '🌾', well: '🪣', market: '🏪', house2: '🏠', windmill: '⚙️', workshop: '⚒️', tower: '📡', farm_2: '🌾', market_2: '🏪', workshop_2: '⚒️', east_village: '🏘️', south_village: '🏘️',
   };
 
   // Synthesized cozy 16-bit Web Audio SFX (muted by default, 0 external audio files)
@@ -211,6 +211,8 @@
     { key: 'frog', x: 26.8, y: 16.5, tx: 26.5, ty: 18.2, minX: 25.8, maxX: 27.2, minY: 15.0, maxY: 19.5, spd: 0.65, timer: 3.5, facing: 1, ph: 0, req: null },
     { key: 'chickenW', x: 8.2, y: 16.4, tx: 9.4, ty: 17.2, minX: 6.8, maxX: 10.5, minY: 15.4, maxY: 18.5, spd: 0.9, timer: 1.8, facing: 1, ph: 0, req: 'farm' },
     { key: 'chickenB', x: 9.1, y: 17.4, tx: 7.6, ty: 16.8, minX: 6.8, maxX: 10.5, minY: 15.4, maxY: 18.5, spd: 0.85, timer: 2.4, facing: -1, ph: 1.4, req: 'farm' },
+    { key: 'dog', x: 52.0, y: 12.0, tx: 55, ty: 12.6, minX: 49, maxX: 57, minY: 11.5, maxY: 14.0, spd: 0.9, timer: 2, facing: 1, ph: 1, req: 'east_village' },
+    { key: 'chickenW', x: 21, y: 33.5, tx: 23, ty: 34, minX: 17, maxX: 24, minY: 32, maxY: 35, spd: 0.75, timer: 2, facing: 1, ph: 0, req: 'south_village' },
     { key: 'cow', x: 4.8, y: 17.4, tx: 6.4, ty: 18.2, minX: 3.0, maxX: 7.4, minY: 16.6, maxY: 19.6, spd: 0.5, timer: 4.0, facing: 1, ph: 0.5, req: 'windmill' },
   ];
 
@@ -333,6 +335,12 @@
     paint(27, 16, 33, 20, 3);
     paint(28, 21, 32, 22, 3);
 
+    // Lakes and woodland clearings in the expanded territory.
+    paint(58, 24, 66, 29, 3);
+    paint(60, 23, 64, 30, 3);
+    paint(5, 37, 10, 40, 3);
+    paint(6, 36, 9, 41, 3);
+
     // Core dirt roads: main E-W avenue, NW homestead + forest road, quarry road across bridge
     paint(11, 10, 27, 11, 1);
     paint(31, 9, 34, 10, 1);
@@ -363,6 +371,12 @@
     if (built.includes('tower')) {
       paint(18, 6, 19, 8, 1);
     }
+
+    // Roads to the new settlements.
+    paint(34, 9, 52, 11, 1);
+    paint(19, 16, 20, 32, 1);
+    paint(49, 9, 55, 13, 1);
+    paint(17, 29, 23, 33, 1);
 
     // Wooden bridge over river
     paint(28, 9, 30, 11, 4);
@@ -587,8 +601,14 @@
         windmill: [3.4, 12.6, 3.2, 3.8],
         workshop: [23.2, 11.8, 4.2, 3.2],
         tower:    [17.0, 2.2, 3.0, 4.4],
+        east_village: [49.0, 6.0, 6.0, 4.0],
+        south_village: [17.0, 27.0, 6.0, 4.0],
+        east_bakery: [58.0, 5.0, 4.5, 4.0],
+        south_farm: [25.0, 29.0, 4.0, 4.0],
+        east_market: [48.0, 13.0, 6.0, 3.0],
+        south_workshop: [10.0, 27.0, 4.0, 4.0],
       };
-      const b = boxes[nxt.id];
+      const b = boxes[nxt.id] || boxes[nxt.base];
       if (b) {
         const prog = (snapshot.state.build_progress || {})[nxt.id] || 0;
         bctx.save();
@@ -632,6 +652,54 @@
         },
       });
     };
+
+    // New settlements and woodland in the expanded territory.
+    const groves = [[42, 2], [45, 1], [66, 2], [69, 4], [72, 2], [74, 14], [70, 18],
+      [43, 20], [46, 22], [50, 20], [72, 27], [74, 31], [68, 34], [57, 34],
+      [54, 38], [49, 40], [38, 28], [35, 32], [31, 36], [28, 39], [2, 26],
+      [5, 28], [2, 32], [14, 37], [17, 40], [23, 38], [39, 39], [64, 40]];
+    groves.forEach(([x, y], i) => addSprite('nature', i % 3 === 0 ? 0 : 48, 288, 48, 48, x, y));
+    [[55, 23], [67, 25], [56, 30], [65, 31], [3, 35], [11, 40], [35, 24], [75, 38]].forEach(([x, y], i) => {
+      addSprite('nature', i % 2 ? 256 : 32, 0, 32, 32, x, y);
+    });
+    if (built.includes('east_village')) {
+      addSprite('house', 0, 0, 64, 48, 49, 6);
+      addSprite('house', 192, 0, 64, 48, 55, 6);
+    }
+    if (built.includes('south_village')) {
+      addSprite('house', 0, 0, 64, 48, 17, 27);
+      addSprite('house', 304, 0, 64, 48, 23, 27);
+    }
+
+    const eastLevel = 1 + built.filter(id => /^east_village_[0-9]+$/.test(id)).length;
+    const southLevel = 1 + built.filter(id => /^south_village_[0-9]+$/.test(id)).length;
+    if (eastLevel >= 2) addSprite('house', 0, 0, 64, 48, 65, 6);
+    if (eastLevel >= 3) addSprite('house', 192, 0, 64, 48, 69, 6);
+    if (southLevel >= 2) addSprite('house', 0, 0, 64, 48, 29, 27);
+    if (southLevel >= 3) addSprite('house', 192, 0, 64, 48, 33, 27);
+    if (eastLevel >= 4) addSprite('house', 304, 0, 64, 48, 65, 14);
+    if (eastLevel >= 5) addSprite('house', 0, 0, 64, 48, 70, 14);
+    if (southLevel >= 4) addSprite('house', 0, 0, 64, 48, 28, 35);
+    if (southLevel >= 5) addSprite('house', 192, 0, 64, 48, 34, 35);
+    if (built.includes('east_bakery')) {
+      addSprite('house', 0, 0, 64, 48, 58, 5);
+      addSprite('house', 464, 176, 32, 32, 62, 7);
+    }
+    if (built.includes('south_farm')) {
+      addSprite('element', 240, 0, 16, 16, 25, 30);
+      addSprite('element', 0, 48, 32, 32, 27, 31);
+      addSprite('house', 304, 224, 48, 32, 24, 33);
+    }
+    if (built.includes('east_market')) {
+      addSprite('house', 256, 256, 48, 32, 48, 13);
+      addSprite('house', 304, 256, 48, 32, 51, 13);
+      addSprite('house', 304, 224, 48, 32, 54, 14);
+    }
+    if (built.includes('south_workshop')) {
+      addSprite('house', 304, 0, 64, 48, 10, 27);
+      addSprite('element', 64, 48, 32, 32, 14, 29);
+      addSprite('nature', 112, 224, 32, 32, 8, 29);
+    }
 
     // 1. Dense Forest Backdrop (NW perimeter) & Wildflowers
     addSprite('nature', 0, 32, 64, 48, 0.2, 0.2);
@@ -811,7 +879,7 @@
       if (d > 0.08) {
         an.x += (dx / d) * dt * an.spd;
         an.y += (dy / d) * dt * an.spd;
-        an.facing = dx >= 0 ? -1 : 1;
+        an.facing = dx >= 0 ? 1 : -1;
         an.ph += dt * 7.5;
       } else if (an.timer <= 0) {
         an.tx = an.minX + Math.random() * (an.maxX - an.minX);
@@ -985,7 +1053,7 @@
           spawnBurst(px + (sm.dir === 2 ? -10 : 8), py - 10, 'wood', 5);
           SFX.chop();
         } else if (act === 'mine') {
-          rockShake[stIdx] = 2.4;
+          if (npc.node === 'quarry') rockShake[stIdx] = 2.4;
           spawnBurst(px + (sm.dir === 2 ? -9 : 9), py - 10, 'spark', 6);
           SFX.mine();
         } else if (act === 'farm') {
@@ -1217,6 +1285,10 @@
       if (built.includes('market')) punchLight(19.2 * TILE, 15.2 * TILE, 36);
       if (built.includes('windmill')) punchLight(5.0 * TILE, 14.5 * TILE, 34);
       if (built.includes('tower')) punchLight(18.5 * TILE, 1.4 * TILE, 38, 0.28);
+      if (built.includes('east_village')) punchLight(52 * TILE, 9 * TILE, 55);
+      if (built.includes('south_village')) punchLight(20 * TILE, 30 * TILE, 55);
+      if (built.includes('east_bakery')) punchLight(61 * TILE, 8 * TILE, 38);
+      if (built.includes('south_workshop')) punchLight(12 * TILE, 30 * TILE, 38);
       if (built.includes('workshop')) {
         punchLight(25.0 * TILE, 13.6 * TILE, 40);
         LANTERNS.forEach(lt => punchLight((lt.tx + 0.5) * TILE, (lt.ty + 0.4) * TILE, 30, 0.22));
@@ -1297,17 +1369,21 @@
       { label: 'Plaza',     tx: 19.5, ty: 8.5 },
       { label: '🪨 Cantera',tx: 34.8, ty: 2.1 },
     ];
-    if (built.includes('farm')) signs.push({ label: '🌾 Huerto', tx: 11.1, ty: 13.7 });
-    if (built.includes('market')) signs.push({ label: '🏪 Mercado', tx: 19.4, ty: 13.4 });
+    const buildingLevel = base => 1 + built.filter(id => new RegExp(`^${base}_[0-9]+$`).test(id)).length;
+    if (built.includes('farm')) signs.push({ label: `🌾 Huerto Nv.${buildingLevel('farm')}`,  tx: 11.1, ty: 13.7 });
+    if (built.includes('market')) signs.push({ label: `🏪 Mercado Nv.${buildingLevel('market')}`, tx: 19.4, ty: 13.4 });
     if (built.includes('house2')) signs.push({ label: '🏠 Posada', tx: 23.5, ty: 2.7 });
     if (built.includes('windmill')) signs.push({ label: '⚙️ Molino', tx: 5.0, ty: 10.6 });
-    if (built.includes('workshop')) signs.push({ label: '⚒️ Forja', tx: 25.0, ty: 11.1 });
+    if (built.includes('workshop')) signs.push({ label: `⚒️ Forja Nv.${buildingLevel('workshop')}`, tx: 25.0, ty: 11.1 });
     if (built.includes('tower')) signs.push({ label: '📡 Torre IoT', tx: 18.5, ty: 0.9 });
+
+    if (built.includes('east_village')) signs.push({ label: `🏘️ Aldea del Este Nv.${buildingLevel('east_village')}`, tx: 53, ty: 5.5 });
+    if (built.includes('south_village')) signs.push({ label: `🏘️ Aldea del Sur Nv.${buildingLevel('south_village')}`, tx: 21, ty: 26.5 });
 
     const nxt = st.next_building;
     const bProg = nxt && (st.build_progress || {})[nxt.id];
     if (nxt && bProg > 0) {
-      const bPos = { farm:[11.1,14.5], well:[16.2,7.8], market:[19.3,13.8], house2:[23.5,2.8], windmill:[5.0,12.0], workshop:[25.0,11.4], tower:[18.5,1.8] }[nxt.id];
+      const bPos = { farm:[11.1,14.5], well:[16.2,7.8], market:[19.3,13.8], house2:[23.5,2.8], windmill:[5.0,12.0], workshop:[25.0,11.4], tower:[18.5,1.8], east_village:[52,5.5], south_village:[20,26.5], east_bakery:[60,5], south_farm:[26,29], east_market:[51,13], south_workshop:[12,27] }[nxt.id] || {farm:[11.1,14.5], market:[19.3,13.8], workshop:[25,11.4] , east_village:[52,5.5], south_village:[20,26.5]}[nxt.base];
       if (bPos) signs.push({ label: `🏗️ ${nxt.name} ${Math.round(bProg * 100)}%`, tx: bPos[0], ty: bPos[1], gold: true });
     }
 
@@ -1523,11 +1599,14 @@
     document.getElementById('resWood').textContent = res.wood;
     document.getElementById('resStone').textContent = res.stone;
     document.getElementById('resFood').textContent = res.food;
+    const feedButton = document.querySelector('[data-cmd="feed"]');
+    feedButton.disabled = res.food < 2;
+    feedButton.title = feedButton.disabled ? 'Necesitas 2 de comida para una ración' : 'Dar una ración: -2 comida, -55 hambre y +12 ánimo';
 
     const nb = data.state.next_building;
     document.getElementById('nextBuildPill').textContent = nb
       ? `🏗️ ${nb.name} (${nb.wood}🪵 ${nb.stone}🪨)`
-      : '★ Aldea nivel máximo (7/7)';
+      : '★ Aldea y mejoras completas';
 
     document.getElementById('btnPause').textContent = data.state.paused ? '▶' : '⏸';
     document.getElementById('btnSpeed').textContent = data.state.speed + '×';
@@ -1576,9 +1655,9 @@
           <span style="font-size:10.5px;color:#cbd5e1">${n.task_label || n.role}</span>
         </div>
         <div class="npc-mini-bars">
-          <div title="Hambre ${Math.round(n.hunger)}%"><div class="mini-bar"><div style="width:${Math.round(n.hunger)}%;background:#f59e0b"></div></div></div>
-          <div title="Energía ${Math.round(n.energy)}%"><div class="mini-bar"><div style="width:${Math.round(n.energy)}%;background:#38bdf8"></div></div></div>
-          <div title="Ánimo ${Math.round(n.mood)}%"><div class="mini-bar"><div style="width:${Math.round(n.mood)}%;background:#22c55e"></div></div></div>
+          <div title="Hambre ${Math.round(n.hunger)}%"><div class="mini-bar-label"><span>Hambre</span><span>${Math.round(n.hunger)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.hunger)}%;background:#f59e0b"></div></div></div>
+          <div title="Energía ${Math.round(n.energy)}%"><div class="mini-bar-label"><span>Energía</span><span>${Math.round(n.energy)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.energy)}%;background:#38bdf8"></div></div></div>
+          <div title="Ánimo ${Math.round(n.mood)}%. Trabajar lo reduce; charlar, comer y descansar lo recuperan. Por debajo de 35%, busca charlar y trabaja más despacio."><div class="mini-bar-label"><span>Ánimo</span><span>${Math.round(n.mood)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.mood)}%;background:#22c55e"></div></div></div>
         </div>
       </div>`).join('');
 
@@ -1590,13 +1669,14 @@
     });
 
     // 7-Building Age of Empires Tech Strip
-    const allB = data.state.all_buildings || [];
-    document.getElementById('buildCountLbl').textContent = `${built.length} / ${allB.length}`;
+    const allB = [...(data.state.all_buildings || [])];
+    if (nb && !allB.some(b => b.id === nb.id)) allB.push(nb);
+    document.getElementById('buildCountLbl').textContent = `${built.length} construidos`;
     document.getElementById('buildStrip').innerHTML = allB.map(b => {
       const isDone = built.includes(b.id);
       const isNext = nb && nb.id === b.id;
       const cls = isDone ? 'done' : (isNext ? 'next' : '');
-      return `<div class="b-pip ${cls}" title="${b.name} (${b.wood}🪵 ${b.stone}🪨) · ${b.bonus}">${BUILD_ICONS[b.id] || '🏗️'}</div>`;
+      return `<div class="b-pip ${cls}" title="${b.name} (${b.wood}🪵 ${b.stone}🪨) · ${b.bonus}">${BUILD_ICONS[b.id] || BUILD_ICONS[b.base] || '🏗️'}${b.base && /_[0-9]+$/.test(b.id) ? `<small>${b.level || 2}</small>` : ''}</div>`;
     }).join('');
 
     // Recent DB Events
