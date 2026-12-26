@@ -2,7 +2,7 @@
 
 Bienvenidos al mundo virtual autónomo del **Máster en Big Data & Cloud de EDEM**.
 
-Este repositorio contiene una aldea **pixel-art 2D en tiempo real** (**FastAPI + Server-Sent Events + PostgreSQL 17 + Docker Compose**) donde **4 habitantes autónomos** talan bosques, cruzan puentes para picar mineral, cultivan, pescan en la laguna, hornean pan, comercian, descansan de noche, levantan edificios, monumentos y dos aldeas satélite, evolucionan por **5 Eras históricas**, desbloquean **títulos de maestría y mascotas**, viajan a otras aldeas por el **Portal de Mundos** y persisten cada acción en PostgreSQL.
+Este repositorio contiene una aldea **pixel-art 2D en tiempo real** (**FastAPI + Server-Sent Events + PostgreSQL 17 + Docker Compose**) donde **4 habitantes autónomos** talan bosques, cruzan puentes para picar mineral, cultivan, pescan en la laguna, investigan códices y estrellas, hornean pan, comercian, descansan de noche, levantan monumentos, dirigibles y dos aldeas satélite, evolucionan por **8 Eras de Civilización**, investigan un **Árbol de 8 Tecnologías**, desbloquean **títulos míticos y mascotas**, viajan a otras aldeas por el **Portal Astral de Mundos** y persisten cada acción en PostgreSQL.
 
 No existe un *boilerplate* recortado aparte: **toda la clase parte de esta aldea completa** y cualquier mejora voluntaria se construye encima sin romper lo que ya funciona.
 
@@ -23,7 +23,7 @@ Después podrás proponer mejoras y otros usos con ayuda de IA siguiendo el fluj
 
 - **Mundos procedurales únicos por semilla (`tools/create_world.py`):** cada semilla genera de forma determinista un bioma distinto (*Valle Esmeralda*, *Cerezos en Flor*, *Otoño Dorado*, *Pradera Soleada*, *Manantial Alpino*), cauce de río serpenteante con cascada y lagos, puentes, red orgánica de caminos, distritos desplazados o especulares, bosques y habitantes con nombres, oficios y paletas propios.
 - **Portal de Mundos y viajes inter-aldea tolerantes a fallos:** los aldeanos cruzan a otras máquinas mediante un arco rúnico con vórtice y rayo de teletransporte, conservan su identidad de origen (`origin_world_id`, `origin_npc_id`), lucen insignia de visitante, entregan un regalo cultural al llegar (`+5🪵 +5🪨 +5🌾`), ganan `+45% XP` trabajando en otro mundo y traen `+25🪙` de recuerdo al volver a casa (`🏠 Casa`). El protocolo usa recibos idempotentes en PostgreSQL (`travel_presence`, `travel_receipts`) y retorno diferido ante cortes de red.
-- **Crecimiento por 5 Eras, pesca, rangos RPG y mascotas:** la aldea avanza desde *Era I · Asentamiento Inicial* hasta *Era V · Metrópoli Legendaria*, desbloqueando el *Embarcadero y Pesca*, la *Torre IoT*, el *Santuario Torii*, las aldeas del Este y del Sur, la *Gran Maravilla Solar* (+50% XP global) y mejoras infinitas de edificios. Los aldeanos suben 6 habilidades y ascienden de *Aprendiz* a *Oficial*, *Maestro*, *Gran Maestro* y *👑 Leyenda*, adoptando mascotas fieles (`dog`, `cat`, `axolotl`, `slime`) a partir de nivel 25.
+- **Crecimiento por 8 Eras, Ciencia + Árbol Tecnológico, Dirigibles y Rangos Míticos:** la civilización avanza desde *Era 1 · Asentamiento* hasta *Era 8 · Utopía Solar Eterna*, construyendo la *Gran Academia Real*, *Gran Maravilla Solar*, *Observatorio Astral*, *Puerto de Dirigibles* (con **Naves Aéreas Reales** surcando el cielo), *Ciudadela Imperial* y *Obelisco Cósmico*, además de mejoras infinitas. Con **`🔮 Ciencia`** se desbloquean **8 Tecnologías** (*Riego de Precisión*, *Metalurgia Rúnica*, *Rutas de Seda*, *Vínculo con la Fauna*, *Red IoT Cuántica*, *Aeronáutica Imperial*, *Resonancia Interdimensional* y *Ascensión Solar*), mientras los aldeanos suben 7 habilidades hasta *⚡ Campeón Mítico* (`Nv.70+`) y *🌌 Arconte Astral* (`Nv.100+`).
 - **Minimapa en vivo, cámara de seguimiento e inspector SQL:** minimapa clicable (`🗺️`), cámara suave `🎯 Seguir` sobre cualquier habitante, webhook abierto `POST /api/stimulus` y panel `🗄️ SQL` conectado en directo a PostgreSQL.
 
 ---
@@ -48,10 +48,10 @@ docker compose up --build
 Abre en tu navegador: **`http://localhost:8000`**
 
 - Usa **`1× / 2× / 4× / 8×`** arriba a la derecha para acelerar la construcción y el ciclo día/noche, o activa **`🔊`** para escuchar la melodía pentatónica ambiental y efectos retro.
-- **Juega directamente sobre el mapa:** haz clic izquierdo en los **hallazgos brillantes (`🎁 Cofre`, `🍯 Panal`, `🐟 Banco Dorado`)** para recoger botín extra, **clic derecho** sobre cualquier zona (bosque, cantera, huerto, puerto, mercado, plaza) para enviar allí al aldeano seleccionado al estilo RTS, o pasa el ratón sobre los edificios para inspeccionarlos sin saturar la pantalla (botón **`🏷️`** para ver todos los carteles).
-- **Invierte el oro de la aldea:** usa **`⚡ Gremio`** (`120🪙`) para contratar una caravana de materiales e impulsar la siguiente obra, o **`🎉`** (`200🪙`) para celebrar un **Gran Banquete Real** con fuegos artificiales, farolillos, banderines, comida y XP para todos los presentes.
+- **Juega directamente sobre el mapa:** haz clic izquierdo en los **hallazgos brillantes (`🎁 Cofre`, `🍯 Panal`, `🐟 Banco Dorado`, `☄️ Meteorito Estelar`)** para recoger botín y Ciencia extra, **clic derecho** sobre cualquier zona (bosque, cantera, huerto, puerto, mercado, academia, plaza) para enviar allí al aldeano seleccionado al estilo RTS, o pasa el ratón sobre los edificios para inspeccionarlos sin saturar la pantalla (botón **`🏷️`** para ver todos los carteles).
+- **Desarrolla tu civilización:** invierte **`🔮 Ciencia`** en **`🧬 Tecnologías`** (8 avances permanentes), usa **`⚡ Obra`** (`120🪙`) para impulsar la construcción actual, o **`🎉 Banquete`** (`200🪙`) para celebrar un **Gran Banquete Real** con fuegos artificiales.
 - Haz clic en el **minimapa (`🗺️`)** o pulsa **`🎯 Seguir`** para acompañar con la cámara a cualquier habitante.
-- Pulsa **`☀ / 🌧 / 🌸 / 📦`** para disparar tormentas con relámpagos, festivales o drops de suministros, y **`🗄️ SQL`** para abrir el **inspector PostgreSQL en vivo**.
+- Pulsa **`☀ / 🌧 / 🌸 / 🌌 / 📦`** para disparar tormentas con relámpagos, festivales con fuegos artificiales, **Auroras Boreales con lluvia de estrellas** o drops de suministros, y **`🗄️ SQL`** para abrir el **inspector PostgreSQL en vivo**.
 
 ---
 

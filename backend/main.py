@@ -78,6 +78,8 @@ ACTION_EMOJI = {
     "mine": "⛏️",
     "farm": "🌾",
     "fish": "🎣",
+    "research": "🔮",
+    "tech": "🧬",
     "eat": "🍙",
     "sleep": "💤",
     "trade": "🪙",
@@ -158,12 +160,28 @@ BUILDINGS: list[dict[str, Any]] = [
     {"id": "south_village",  "name": "Aldea del Sur",       "wood": 72,  "stone": 58, "bonus": "+2 comida por cosecha"},
     {"id": "east_bakery",    "base": "east_village",  "name": "Panadería del Este", "wood": 78, "stone": 62, "bonus": "+2 comida por cosecha"},
     {"id": "south_farm",     "base": "south_village", "name": "Granja del Sur",     "wood": 84, "stone": 68, "bonus": "+3 comida por cosecha"},
-    {"id": "east_market",    "base": "east_village",  "name": "Mercado del Este",   "wood": 90, "stone": 74, "bonus": "+8 monedas por venta"},
-    {"id": "south_workshop", "base": "south_village", "name": "Taller del Sur",     "wood": 96, "stone": 80, "bonus": "+2 piedra por trabajo"},
-    {"id": "wonder",         "name": "Gran Maravilla Solar","wood": 115, "stone": 95, "bonus": "Monumento legendario: +50% XP y +ánimo"},
+    {"id": "east_market",    "base": "east_village",  "name": "Mercado del Este",   "wood": 90,  "stone": 74,  "bonus": "+8 monedas por venta"},
+    {"id": "south_workshop", "base": "south_village", "name": "Taller del Sur",     "wood": 96,  "stone": 80,  "bonus": "+2 piedra por trabajo"},
+    {"id": "academy",        "base": "tower",         "name": "Gran Academia Real", "wood": 104, "stone": 86,  "bonus": "Desbloquea investigación de Ciencia 🔮"},
+    {"id": "wonder",         "name": "Gran Maravilla Solar","wood": 115, "stone": 95, "bonus": "Monumento legendario: +50% XP y rayos solares"},
+    {"id": "observatory",    "base": "wonder",        "name": "Observatorio Astral","wood": 132, "stone": 110, "bonus": "Ciencia ×2 y atrae Meteoritos Estelares ☄️"},
+    {"id": "airship_dock",   "base": "east_village",  "name": "Puerto de Dirigibles","wood": 148,"stone": 124, "bonus": "Despliega Nave Aérea Real 🎈 y +comercio aéreo"},
+    {"id": "citadel",        "base": "hub",           "name": "Ciudadela Imperial", "wood": 166, "stone": 140, "bonus": "+4 recursos por trabajo y descanso imperial"},
+    {"id": "astral_spire",   "base": "wonder",        "name": "Obelisco Cósmico",   "wood": 188, "stone": 160, "bonus": "+75% XP global, pilar de luz astral y +Ciencia"},
 ]
 
-ALL_SKILLS = ("tala", "canteria", "agricultura", "comercio", "construccion", "pesca")
+TECH_TREE: list[dict[str, Any]] = [
+    {"id": "precision_irrigation",  "tier": 1, "icon": "💧", "name": "Riego de Precisión",        "cost": 15,  "bonus": "Cultivos ×1.5 velocidad y +3 🌾 por cosecha"},
+    {"id": "runic_metallurgy",      "tier": 1, "icon": "⚒️", "name": "Metalurgia Rúnica",         "cost": 25,  "bonus": "+3 🪵 y +3 🪨 en cada tala y cantera"},
+    {"id": "silk_guilds",           "tier": 2, "icon": "🧭", "name": "Rutas de Seda y Gremios",   "cost": 40,  "bonus": "+40% 🪙 en comercio y pesca"},
+    {"id": "fauna_bond",            "tier": 2, "icon": "🐾", "name": "Vínculo con la Fauna",      "cost": 55,  "bonus": "Mascotas desde Nv.10 y -25% gasto de energía"},
+    {"id": "quantum_iot",           "tier": 3, "icon": "📡", "name": "Red IoT Cuántica",          "cost": 75,  "bonus": "+45% XP en todas las profesiones y telemetría activa"},
+    {"id": "imperial_airships",     "tier": 3, "icon": "🎈", "name": "Aeronáutica Imperial",      "cost": 100, "bonus": "Despliega Dirigible Real extra 🎈 y +30% velocidad al caminar"},
+    {"id": "dimensional_resonance", "tier": 4, "icon": "🌀", "name": "Resonancia Interdimensional","cost": 135, "bonus": "Portal Astral potenciado (+15🔮 +25🪙 por viaje y más meteoritos)"},
+    {"id": "solar_ascension",       "tier": 4, "icon": "☀️", "name": "Ascensión Solar",           "cost": 180, "bonus": "Edad de Oro: polvo estelar, +100% XP y +6🔮 cada amanecer"},
+]
+
+ALL_SKILLS = ("tala", "canteria", "agricultura", "comercio", "construccion", "pesca", "ciencia")
 
 SKILL_FOR_ACTION = {
     "chop": "tala",
@@ -172,6 +190,7 @@ SKILL_FOR_ACTION = {
     "fish": "pesca",
     "trade": "comercio",
     "build": "construccion",
+    "research": "ciencia",
 }
 
 SKILL_SPECIALTY_TITLE = {
@@ -181,6 +200,7 @@ SKILL_SPECIALTY_TITLE = {
     "pesca": "Capitán Lacustre",
     "comercio": "Mercader Real",
     "construccion": "Arquitecto",
+    "ciencia": "Sabio Astral",
 }
 
 PET_POOL = ("cat", "dog", "frog", "chickenW")
@@ -190,6 +210,7 @@ WORK_DURATION_TICKS = {
     "mine": 24,
     "farm": 20,
     "fish": 20,
+    "research": 20,
     "build": 28,
     "eat": 18,
     "sleep": 28,
@@ -200,24 +221,31 @@ WORK_DURATION_TICKS = {
 MOOD_LOW = 35
 MEAL_FOOD_COST = 4
 RATION_FOOD_COST = 2
-WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "fish": 8, "build": 14}
+WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "fish": 8, "research": 8, "build": 14}
 
 DEFAULT_SPRITES = ["woman", "hunter", "villager3", "noble", "villager1", "princess", "monk", "villager4"]
 
 
-def compute_village_era(built_count: int) -> dict[str, Any]:
-    if built_count >= 35:
-        return {"tier": 5, "name": "Metrópoli Legendaria", "icon": "✨"}
-    if built_count >= 18:
-        return {"tier": 4, "name": "Ciudadela Dorada", "icon": "👑"}
-    if built_count >= 9:
-        return {"tier": 3, "name": "Villa Comarcal", "icon": "🏰"}
-    if built_count >= 4:
-        return {"tier": 2, "name": "Aldea Fluvial", "icon": "🏘️"}
-    return {"tier": 1, "name": "Asentamiento", "icon": "🌱"}
+def compute_village_era(built_count: int, tech_count: int = 0) -> dict[str, Any]:
+    score = built_count + tech_count * 2
+    if score >= 95:
+        return {"tier": 8, "name": "Utopía Solar Eterna", "icon": "☀️", "score": score, "next_at": None}
+    if score >= 68:
+        return {"tier": 7, "name": "Civilización Astral", "icon": "☄️", "score": score, "next_at": 95}
+    if score >= 48:
+        return {"tier": 6, "name": "Imperio Arcano", "icon": "🔮", "score": score, "next_at": 68}
+    if score >= 35:
+        return {"tier": 5, "name": "Metrópoli Legendaria", "icon": "✨", "score": score, "next_at": 48}
+    if score >= 18:
+        return {"tier": 4, "name": "Ciudadela Dorada", "icon": "👑", "score": score, "next_at": 35}
+    if score >= 9:
+        return {"tier": 3, "name": "Villa Comarcal", "icon": "🏰", "score": score, "next_at": 18}
+    if score >= 4:
+        return {"tier": 2, "name": "Aldea Fluvial", "icon": "🏘️", "score": score, "next_at": 9}
+    return {"tier": 1, "name": "Asentamiento", "icon": "🌱", "score": score, "next_at": 4}
 
 
-def compute_npc_rank(n: dict[str, Any]) -> dict[str, Any]:
+def compute_npc_rank(n: dict[str, Any], fauna_bond: bool = False) -> dict[str, Any]:
     skills = n.get("skills") or {}
     for sk in ALL_SKILLS:
         skills.setdefault(sk, 1)
@@ -225,7 +253,11 @@ def compute_npc_rank(n: dict[str, Any]) -> dict[str, Any]:
     top_skill = max(ALL_SKILLS, key=lambda k: int(skills.get(k, 1)))
     spec = SKILL_SPECIALTY_TITLE.get(top_skill, "Aldeano")
 
-    if lvl >= 45:
+    if lvl >= 100:
+        tier, badge, prefix = 6, "☀️", "Arconte Astral"
+    elif lvl >= 70:
+        tier, badge, prefix = 5, "⚡", "Campeón Mítico"
+    elif lvl >= 45:
         tier, badge, prefix = 4, "👑", "Leyenda"
     elif lvl >= 25:
         tier, badge, prefix = 3, "🌟", "Gran Maestro"
@@ -237,7 +269,8 @@ def compute_npc_rank(n: dict[str, Any]) -> dict[str, Any]:
         tier, badge, prefix = 0, "🌱", "Aprendiz"
 
     slot_idx = abs(hash(f"{n.get('origin_world_id', '')}:{n.get('origin_npc_id', n.get('npc_id', ''))}")) % len(PET_POOL)
-    pet = PET_POOL[slot_idx] if tier >= 3 else None
+    has_pet = tier >= 3 or (fauna_bond and lvl >= 10)
+    pet = PET_POOL[slot_idx] if has_pet else None
     return {
         "rank_tier": tier,
         "rank_badge": badge,
@@ -327,10 +360,12 @@ class WorldStore:
             "wood": int(start_res.get("wood", 6)),
             "stone": int(start_res.get("stone", 4)),
             "food": int(start_res.get("food", 16)),
+            "science": int(start_res.get("science", 0)),
         }
         self.unlocked_buildings: list[str] = []
+        self.unlocked_techs: list[str] = []
         self.build_progress: dict[str, float] = {}
-        self.weather: str = "sunny"          # sunny | rain | festival
+        self.weather: str = "sunny"          # sunny | rain | festival | aurora
         self.weather_ticks: int = 0
         self.stimulus_banner: dict[str, Any] | None = None
         self.stimulus_ticks: int = 0
@@ -361,7 +396,7 @@ class WorldStore:
         npc["level"] = 1 + sum(max(0, int(v) - 1) for v in npc["skills"].values())
         npc.setdefault("trips_count", 0)
         npc.setdefault("visited_worlds", [])
-        npc.update(compute_npc_rank(npc))
+        npc.update(compute_npc_rank(npc, fauna_bond="fauna_bond" in self.unlocked_techs))
         return npc
 
     def _init_npcs(self) -> None:
@@ -573,12 +608,15 @@ class WorldStore:
                     npc["visited_worlds"] = visited[-8:]
 
                     if accepted:
+                        res_sci_bonus = 15 if "dimensional_resonance" in self.unlocked_techs else 6
+                        self.resources["science"] = self.resources.get("science", 0) + res_sci_bonus
                         if npc["origin_world_id"] == self.world_id:
-                            npc["credits"] = int(npc.get("credits", 25)) + 25
+                            coin_bonus = 50 if "dimensional_resonance" in self.unlocked_techs else 25
+                            npc["credits"] = int(npc.get("credits", 25)) + coin_bonus
                             npc["mood"] = clamp(float(npc.get("mood", 80)) + 22)
-                            npc["speech"] = f"¡De vuelta de {operation['source']} con recuerdos!"
+                            npc["speech"] = f"¡De vuelta de {operation['source']} con +{res_sci_bonus}🔮!"
                             npc["speech_ticks"] = 32
-                            npc["reward_text"] = "🏠 +25 🪙 Viajero"
+                            npc["reward_text"] = f"🏠 +{coin_bonus}🪙 +{res_sci_bonus}🔮"
                             npc["reward_ticks"] = 28
                         else:
                             # Cultural gift from visiting ambassador!
@@ -657,6 +695,14 @@ class WorldStore:
         if (act, n["node"]) == ("mine", "south_village"):
             sw = sites["south_workshop"]
             return ((float(sw[0]) + 1.8 + (slot % 2 - 0.5)) / MAP_TW, (float(sw[1]) + 2.6) / MAP_TH, 0)
+        if act == "research":
+            site_key = (
+                "observatory" if ("observatory" in self.unlocked_buildings and n["node"] == "wonder")
+                else "academy" if ("academy" in self.unlocked_buildings and "academy" in sites)
+                else "tower"
+            )
+            anc = sites.get(site_key) or self.tile_nodes.get("tower") or self.tile_nodes["hub"]
+            return ((float(anc[0]) + 1.5 + (slot % 2 - 0.5) * 1.1) / MAP_TW, (float(anc[1]) + 2.7) / MAP_TH, 1)
         if act in self.work_stations:
             idx = n.get("station_idx", slot) % len(self.work_stations[act])
             tx, ty, facing = self.work_stations[act][idx]
@@ -721,6 +767,7 @@ class WorldStore:
             if isinstance(sig, dict):
                 self.external_signal = sig
                 self.hour = float(sig.get("hour", self.hour))
+                had_science = isinstance(sig.get("resources"), dict) and "science" in sig["resources"]
                 if isinstance(sig.get("resources"), dict):
                     self.resources = {k: int(v) for k, v in sig["resources"].items()}
                 if isinstance(sig.get("unlocked_buildings"), list):
@@ -729,9 +776,16 @@ class WorldStore:
                         b for b in sig["unlocked_buildings"]
                         if isinstance(b, str) and (
                             b in valid_ids
-                            or re.fullmatch(r"(?:farm|market|workshop|east_village|south_village)_(?:[2-9]|[1-9][0-9]+)", b)
+                            or re.fullmatch(r"(?:farm|market|workshop|east_village|south_village|academy|wonder)_(?:[2-9]|[1-9][0-9]+)", b)
                         )
                     ]
+                if not had_science:
+                    self.resources["science"] = len(self.unlocked_buildings) * 3
+                else:
+                    self.resources.setdefault("science", 0)
+                if isinstance(sig.get("unlocked_techs"), list):
+                    valid_techs = {t["id"] for t in TECH_TREE}
+                    self.unlocked_techs = [t for t in sig["unlocked_techs"] if isinstance(t, str) and t in valid_techs]
                 if isinstance(sig.get("weather"), str):
                     self.weather = sig["weather"]
 
@@ -850,6 +904,7 @@ class WorldStore:
             sig = dict(self.external_signal) if isinstance(self.external_signal, dict) else {}
             sig["resources"] = self.resources
             sig["unlocked_buildings"] = self.unlocked_buildings
+            sig["unlocked_techs"] = self.unlocked_techs
             sig["hour"] = round(self.hour, 2)
             sig["weather"] = self.weather
             prev_prog = dict(sig.get("npc_progress") or {})
@@ -889,7 +944,7 @@ class WorldStore:
         for b in BUILDINGS:
             if b["id"] not in self.unlocked_buildings:
                 return b
-        bases = ("east_village", "south_village", "farm", "market", "workshop")
+        bases = ("east_village", "south_village", "farm", "market", "workshop", "academy", "wonder")
         levels = {
             base: max(
                 [1] + [
@@ -909,6 +964,8 @@ class WorldStore:
             "workshop": "Forja",
             "east_village": "Aldea del Este",
             "south_village": "Aldea del Sur",
+            "academy": "Gran Academia",
+            "wonder": "Maravilla Solar",
         }
         bonuses = {
             "farm": "+3 comida por cosecha",
@@ -916,6 +973,8 @@ class WorldStore:
             "workshop": "+2 madera y piedra por trabajo",
             "east_village": "+2 madera por trabajo",
             "south_village": "+2 comida por cosecha",
+            "academy": "+3 Ciencia 🔮 por investigación",
+            "wonder": "+15% XP global y esplendor",
         }
         return {
             "id": f"{base}_{level}",
@@ -933,19 +992,28 @@ class WorldStore:
             return
         self._enrich_npc(n)
         tower_bonus = 6 if "tower" in self.unlocked_buildings else 0
-        raw_xp = random.randint(15, 23) + tower_bonus
+        raw_xp = float(random.randint(15, 23) + tower_bonus)
         if "wonder" in self.unlocked_buildings:
-            raw_xp = int(raw_xp * 1.5)
+            wonder_lvls = sum(bool(re.fullmatch(r"wonder_[0-9]+", b)) for b in self.unlocked_buildings)
+            raw_xp *= (1.5 + 0.15 * wonder_lvls)
+        if "astral_spire" in self.unlocked_buildings:
+            raw_xp *= 1.75
+        if "quantum_iot" in self.unlocked_techs:
+            raw_xp *= 1.45
+        if "solar_ascension" in self.unlocked_techs:
+            raw_xp *= 2.0
+        if self.weather == "aurora":
+            raw_xp *= 1.5
         if n.get("origin_world_id") != self.world_id:
-            # Cultural exchange bonus when working as a visitor in another world!
-            raw_xp = int(raw_xp * 1.45)
+            raw_xp *= 1.45
 
-        n["skill_xp"][skill] = n["skill_xp"].get(skill, 0) + raw_xp
+        n["skill_xp"][skill] = n["skill_xp"].get(skill, 0) + int(raw_xp)
         cur = n["skills"].get(skill, 1)
         needed = cur * 42
         if n["skill_xp"][skill] >= needed:
             n["skill_xp"][skill] -= needed
             n["skills"][skill] = cur + 1
+            self.resources["science"] = self.resources.get("science", 0) + 2
             old_tier = n.get("rank_tier", 0)
             self._enrich_npc(n)
             new_tier = n.get("rank_tier", 0)
@@ -1016,6 +1084,9 @@ class WorldStore:
         w_farm = (2.4 if self.resources["food"] < 15 else 1.2) if "farm" in self.unlocked_buildings and self.resources["food"] < food_target else 0.0
         w_fish = (1.8 if self.resources["food"] < 25 else 1.05) if "dock" in self.unlocked_buildings else 0.0
         w_trade = 1.5 if "market" in self.unlocked_buildings else 0.0
+        can_research = "academy" in self.unlocked_buildings or "tower" in self.unlocked_buildings
+        unresearched = len(self.unlocked_techs) < len(TECH_TREE)
+        w_research = ((2.2 if unresearched else 1.25) * (1.6 if self.weather == "aurora" else 1.0)) if can_research else 0.0
         w_chat = (1.7 if self.weather == "festival" else (1.3 if 19.2 <= self.hour <= 21.2 else 0.85)) if not is_night else 0.2
 
         role_low = n["role"].lower()
@@ -1030,22 +1101,27 @@ class WorldStore:
         elif "comerc" in role_low:
             if w_trade > 0:
                 w_trade *= 1.5
+        elif "sab" in role_low or "alquim" in role_low or "ingen" in role_low or "arq" in role_low:
+            if w_research > 0:
+                w_research *= 1.55
 
         choices = [
             (k, w) for k, w in [
                 ("chop", w_chop), ("mine", w_mine), ("farm", w_farm),
-                ("fish", w_fish), ("trade", w_trade), ("chat", w_chat),
+                ("fish", w_fish), ("trade", w_trade), ("research", w_research), ("chat", w_chat),
             ] if w > 0
         ]
         act = random.choices([k for k, _ in choices], weights=[w for _, w in choices], k=1)[0]
 
         chat_spots = ["hub"] + (["well"] if "well" in self.unlocked_buildings else []) + (["torii"] if "torii" in self.unlocked_buildings else []) + [v for v in ("east_village", "south_village") if v in self.unlocked_buildings]
+        research_spots = ["tower"] + (["wonder"] if "observatory" in self.unlocked_buildings else [])
         dest_map = {
             "chop": "forest",
             "mine": random.choice(["quarry"] + (["south_village"] if "south_workshop" in self.unlocked_buildings else [])),
             "farm": random.choice(["farm"] + (["south_village"] if "south_farm" in self.unlocked_buildings else [])),
             "fish": "dock",
             "trade": random.choice(["market"] + (["east_village"] if "east_market" in self.unlocked_buildings else [])),
+            "research": random.choice(research_spots),
             "chat": random.choice(chat_spots),
         }
         label_map = {
@@ -1054,6 +1130,7 @@ class WorldStore:
             "farm": "Hacia el huerto 🌾",
             "fish": "Hacia el embarcadero 🎣",
             "trade": "Hacia el mercado 🪙",
+            "research": "Hacia la Academia 🔮" if "academy" in self.unlocked_buildings else "Hacia Torre IoT 🔮",
             "chat": "Hacia la plaza 💬",
         }
         dest = dest_map[act]
@@ -1097,6 +1174,7 @@ class WorldStore:
             "mine": "Picando mineral…",
             "farm": "Cuidando cultivos…",
             "fish": "Pescando en la laguna…",
+            "research": "Investigando códices y estrellas…",
             "build": f"Construyendo {(self._next_building() or {}).get('name', 'obra')}…",
             "eat": "Comiendo junto al horno…",
             "sleep": "Durmiendo plácidamente…",
@@ -1135,17 +1213,22 @@ class WorldStore:
         workshop_bonus = (1 if "workshop" in self.unlocked_buildings else 0) + 2 * sum(
             bool(re.fullmatch(r"workshop_[0-9]+", b)) for b in self.unlocked_buildings
         )
-        zen_factor = (0.72 if "torii" in self.unlocked_buildings else 1.0) * (0.5 if self.weather == "festival" else 1.0)
+        citadel_bonus = 4 if "citadel" in self.unlocked_buildings else 0
+        metal_bonus = 3 if "runic_metallurgy" in self.unlocked_techs else 0
+        irr_bonus = 3 if "precision_irrigation" in self.unlocked_techs else 0
+        energy_mult = 0.75 if "fauna_bond" in self.unlocked_techs else 1.0
+        silk_mult = 1.4 if "silk_guilds" in self.unlocked_techs else 1.0
+        zen_factor = (0.72 if "torii" in self.unlocked_buildings else 1.0) * (0.5 if self.weather in ("festival", "aurora") else 1.0)
 
-        if act in ("chop", "mine", "farm", "fish"):
+        if act in ("chop", "mine", "farm", "fish", "research"):
             n["mood"] = clamp(n["mood"] - WORK_MOOD_COST[act] * zen_factor)
 
         if act == "chop":
-            gain = 2 + n["skills"].get("tala", 1) + workshop_bonus + (
+            gain = 2 + n["skills"].get("tala", 1) + workshop_bonus + citadel_bonus + metal_bonus + (
                 2 * sum(bool(re.fullmatch(r"east_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings)
             )
             self.resources["wood"] += gain
-            n["energy"] = clamp(n["energy"] - 7)
+            n["energy"] = clamp(n["energy"] - 7 * energy_mult)
             n["task_label"] = f"Taló +{gain} madera"
             n["reward_text"] = f"+{gain} 🪵"
             n["reward_ticks"] = 20
@@ -1154,9 +1237,9 @@ class WorldStore:
             self._persist_event(n["npc_id"], "chop", "bosque", value=gain, message=f"{n['name']} taló +{gain} madera")
 
         elif act == "mine":
-            gain = 2 + n["skills"].get("canteria", 1) + workshop_bonus + (2 if "south_workshop" in self.unlocked_buildings else 0)
+            gain = 2 + n["skills"].get("canteria", 1) + workshop_bonus + citadel_bonus + metal_bonus + (2 if "south_workshop" in self.unlocked_buildings else 0)
             self.resources["stone"] += gain
-            n["energy"] = clamp(n["energy"] - 8)
+            n["energy"] = clamp(n["energy"] - 8 * energy_mult)
             n["task_label"] = f"Picó +{gain} piedra"
             n["reward_text"] = f"+{gain} 🪨"
             n["reward_ticks"] = 20
@@ -1172,7 +1255,7 @@ class WorldStore:
             rain_bonus = 2 if self.weather == "rain" else 0
             gain = (
                 (2 + n["skills"].get("agricultura", 1)) * mult
-                + rain_bonus
+                + rain_bonus + citadel_bonus + irr_bonus
                 + (3 * sum(bool(re.fullmatch(r"farm_[0-9]+", b)) for b in self.unlocked_buildings))
                 + (2 * sum(bool(re.fullmatch(r"south_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings))
                 + (2 if "east_bakery" in self.unlocked_buildings else 0)
@@ -1180,7 +1263,7 @@ class WorldStore:
             )
             self.resources["food"] += gain
             self.crop_stage = 0.22
-            n["energy"] = clamp(n["energy"] - 5)
+            n["energy"] = clamp(n["energy"] - 5 * energy_mult)
             n["task_label"] = f"Cosechó +{gain} comida"
             n["reward_text"] = f"+{gain} 🌾"
             n["reward_ticks"] = 20
@@ -1189,11 +1272,11 @@ class WorldStore:
 
         elif act == "fish":
             fish_food = 3 + n["skills"].get("pesca", 1) + (2 if self.weather == "rain" else 0)
-            fish_gold = 5 + n["skills"].get("pesca", 1) * 2
+            fish_gold = int(round((5 + n["skills"].get("pesca", 1) * 2) * silk_mult))
             self.resources["food"] += fish_food
             n["credits"] += fish_gold
             n["mood"] = clamp(n["mood"] + 10)
-            n["energy"] = clamp(n["energy"] - 4)
+            n["energy"] = clamp(n["energy"] - 4 * energy_mult)
             n["task_label"] = f"Pescó +{fish_food}🐟 +{fish_gold}🪙"
             n["reward_text"] = f"🎣 +{fish_food}🐟"
             n["reward_ticks"] = 22
@@ -1203,6 +1286,30 @@ class WorldStore:
                 message=f"🎣 {n['name']} pescó en la laguna (+{fish_food} comida, +{fish_gold} monedas)",
             )
 
+        elif act == "research":
+            acad_lvls = (1 if "academy" in self.unlocked_buildings else 0) + sum(
+                bool(re.fullmatch(r"academy_[0-9]+", b)) for b in self.unlocked_buildings
+            )
+            base_sci = (
+                2 + n["skills"].get("ciencia", 1)
+                + acad_lvls * 3
+                + (4 if "observatory" in self.unlocked_buildings else 0)
+                + (5 if "astral_spire" in self.unlocked_buildings else 0)
+            )
+            sci_gain = base_sci * (2 if self.weather == "aurora" else 1)
+            self.resources["science"] = self.resources.get("science", 0) + sci_gain
+            n["mood"] = clamp(n["mood"] + 8)
+            n["energy"] = clamp(n["energy"] - 4 * energy_mult)
+            n["task_label"] = f"Investigó +{sci_gain} Ciencia 🔮"
+            n["reward_text"] = f"+{sci_gain} 🔮"
+            n["reward_ticks"] = 22
+            self._gain_xp(n, "research")
+            loc = "observatorio" if ("observatory" in self.unlocked_buildings and n["node"] == "wonder") else "academia"
+            self._persist_event(
+                n["npc_id"], "research", loc, value=sci_gain,
+                message=f"🔮 {n['name']} generó +{sci_gain} Ciencia en {loc}",
+            )
+
         elif act == "build":
             nxt = self._next_building()
             if nxt and (target_id is None or nxt["id"] == target_id) and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
@@ -1210,19 +1317,21 @@ class WorldStore:
                 self.resources["stone"] -= nxt["stone"]
                 self.unlocked_buildings.append(nxt["id"])
                 self.build_progress.pop(nxt["id"], None)
+                sci_b = 8 if self.weather == "aurora" else 4
+                self.resources["science"] = self.resources.get("science", 0) + sci_b
                 n["mood"] = clamp(n["mood"] - WORK_MOOD_COST["build"] * zen_factor)
                 for villager in self.npcs.values():
                     villager["mood"] = clamp(villager["mood"] + 12)
                 n["celebrate_ticks"] = 26
                 n["speech"] = f"¡{nxt['name']} listo!"
                 n["speech_ticks"] = 28
-                n["reward_text"] = f"🏗️ {nxt['name']}"
+                n["reward_text"] = f"🏗️ {nxt['name']} +{sci_b}🔮"
                 n["reward_ticks"] = 28
                 n["task_label"] = f"Construyó {nxt['name']}"
                 self._gain_xp(n, "build")
                 self._persist_event(
                     n["npc_id"], "build", nxt["id"], value=len(self.unlocked_buildings),
-                    message=f"🏗️ ¡{n['name']} inauguró {nxt['name']}!",
+                    message=f"🏗️ ¡{n['name']} inauguró {nxt['name']}! (+{sci_b}🔮)",
                     extra={"building_id": nxt["id"], "bonus": nxt["bonus"]},
                 )
                 self._persist_state()
@@ -1240,9 +1349,9 @@ class WorldStore:
                 self._persist_event(n["npc_id"], "eat", "casa", value=-food_used, message=f"{n['name']} comió pan recién horneado (-{food_used} comida)")
 
         elif act == "sleep":
-            bonus = 75 if n["node"] == "house2" else 65
+            bonus = 88 if "citadel" in self.unlocked_buildings else (75 if n["node"] == "house2" else 65)
             n["energy"] = clamp(n["energy"] + bonus)
-            n["mood"] = clamp(n["mood"] + 8)
+            n["mood"] = clamp(n["mood"] + (16 if "citadel" in self.unlocked_buildings else 8))
             n["task_label"] = "Descansado al 100%"
             n["reward_text"] = "+⚡ Energía"
             n["reward_ticks"] = 18
@@ -1254,8 +1363,9 @@ class WorldStore:
                 + n["skills"].get("comercio", 1) * 3
                 + (10 * sum(bool(re.fullmatch(r"market_[0-9]+", b)) for b in self.unlocked_buildings))
                 + (8 if "east_market" in self.unlocked_buildings else 0)
+                + (12 if "airship_dock" in self.unlocked_buildings else 0)
             )
-            gain = int(round(base_gain * (1.5 if self.weather == "festival" else 1.0)))
+            gain = int(round(base_gain * silk_mult * (1.5 if self.weather == "festival" else 1.0)))
             n["credits"] += gain
             n["mood"] = clamp(n["mood"] + 6)
             n["reward_text"] = f"+{gain} 🪙"
@@ -1287,6 +1397,16 @@ class WorldStore:
             if self.hour >= 24.0:
                 self.hour -= 24.0
                 self.day_count += 1
+                dawn_sci = (
+                    (4 if "astral_spire" in self.unlocked_buildings else 0)
+                    + (4 if "airship_dock" in self.unlocked_buildings else 0)
+                    + (6 if "solar_ascension" in self.unlocked_techs else 0)
+                )
+                if dawn_sci > 0:
+                    self.resources["science"] = self.resources.get("science", 0) + dawn_sci
+                if "airship_dock" in self.unlocked_buildings or "imperial_airships" in self.unlocked_techs:
+                    for villager in self.npcs.values():
+                        villager["credits"] += 15
 
             if self.weather_ticks > 0:
                 self.weather_ticks -= 1
@@ -1307,6 +1427,8 @@ class WorldStore:
                 growth_rate = 0.009 if self.weather == "rain" else 0.0045
                 if "well" in self.unlocked_buildings:
                     growth_rate *= 1.3
+                if "precision_irrigation" in self.unlocked_techs:
+                    growth_rate *= 1.5
                 self.crop_stage = min(1.0, self.crop_stage + growth_rate * self.speed)
 
             for tidx in list(self.felled_trees.keys()):
@@ -1319,17 +1441,20 @@ class WorldStore:
                 for mb in self.map_bonuses:
                     mb["ttl"] -= 1
                 self.map_bonuses = [mb for mb in self.map_bonuses if mb["ttl"] > 0]
-            if len(self.map_bonuses) < 2 and self.tick_count % 58 == 18:
+            bonus_interval = 36 if "dimensional_resonance" in self.unlocked_techs else 56
+            if len(self.map_bonuses) < 2 and self.tick_count % bonus_interval == 18:
                 self._spawn_map_bonus()
 
             dt_scale = TICK_SECONDS / 0.7
+            walk_tech_mult = (1.30 if "imperial_airships" in self.unlocked_techs else 1.0) * (1.20 if "airship_dock" in self.unlocked_buildings else 1.0)
+            drain_mult = 0.75 if "fauna_bond" in self.unlocked_techs else 1.0
             for n in self.npcs.values():
                 if not (n["working"] and n["current_action"] == "sleep"):
                     n["hunger"] = clamp(n["hunger"] + 0.36 * self.speed * dt_scale)
-                    n["energy"] = clamp(n["energy"] - 0.32 * self.speed * dt_scale)
+                    n["energy"] = clamp(n["energy"] - 0.32 * drain_mult * self.speed * dt_scale)
                 else:
                     n["energy"] = clamp(n["energy"] + 1.3 * self.speed * dt_scale)
-                if self.weather == "festival":
+                if self.weather in ("festival", "aurora"):
                     n["mood"] = clamp(n["mood"] + 0.28 * self.speed * dt_scale)
 
                 n["slow"] = (n["hunger"] > 84 or n["energy"] < 16) and n["boost_ticks"] <= 0
@@ -1344,7 +1469,7 @@ class WorldStore:
                     dx = tx - n["x"]
                     dy = ty - n["y"]
                     dist = (dx * dx + dy * dy) ** 0.5
-                    rank_speed = 1.0 + min(0.18, n.get("rank_tier", 0) * 0.04)
+                    rank_speed = (1.0 + min(0.24, n.get("rank_tier", 0) * 0.04)) * walk_tech_mult
                     speed_mult = 1.45 if n["boost_ticks"] > 0 else (0.50 if n["slow"] else rank_speed)
                     step_len = 0.0046 * self.speed * speed_mult
                     if abs(dx) > abs(dy):
@@ -1436,6 +1561,7 @@ class WorldStore:
                     "farm": ("farm" if "farm" in self.unlocked_buildings else "forest", "Orden: cosechar 🌾"),
                     "fish": ("dock" if "dock" in self.unlocked_buildings else "hub", "Orden: ir a pescar 🎣"),
                     "trade": ("market" if "market" in self.unlocked_buildings else "hub", "Orden: comerciar 🪙"),
+                    "research": ("wonder" if "observatory" in self.unlocked_buildings else ("tower" if ("tower" in self.unlocked_buildings or "academy" in self.unlocked_buildings) else "hub"), "Orden: investigar Ciencia 🔮"),
                     "sleep": ("house2" if "house2" in self.unlocked_buildings and n["slot"] % 2 == 1 else "house1", "Orden: ir a descansar 💤"),
                     "chat": ("hub", "Orden: ir a charlar 💬"),
                 }
@@ -1456,6 +1582,7 @@ class WorldStore:
                         "chop" if (task == "farm" and "farm" not in self.unlocked_buildings)
                         else "chat" if (task == "fish" and "dock" not in self.unlocked_buildings)
                         else "chat" if (task == "trade" and "market" not in self.unlocked_buildings)
+                        else "chat" if (task == "research" and "tower" not in self.unlocked_buildings and "academy" not in self.unlocked_buildings)
                         else task
                     )
                     dest, lbl = dest_for[task]
@@ -1501,6 +1628,16 @@ class WorldStore:
                     n["mood"] = clamp(n["mood"] + 20)
                     n["celebrate_ticks"] = 24
                 msg = msg or "🌸 ¡Festival del Valle! Pétalos, fuegos y +20 ánimo"
+            elif kind in ("aurora", "meteor", "cosmos", "estrellas"):
+                self.weather = "aurora"
+                self.weather_ticks = 280
+                self.resources["science"] = self.resources.get("science", 0) + 8
+                for n in self.npcs.values():
+                    n["mood"] = clamp(n["mood"] + 18)
+                    n["celebrate_ticks"] = 24
+                if len(self.map_bonuses) < 3:
+                    self._spawn_map_bonus(force_kind="meteorite")
+                msg = msg or "☄️ ¡Aurora Astral y Lluvia de Estrellas! (+8🔮 Ciencia, XP ×1.5, Ciencia ×2)"
             elif kind in ("supply", "drop", "chest", "suministros"):
                 self.resources["wood"] += 12
                 self.resources["stone"] += 12
@@ -1549,8 +1686,10 @@ class WorldStore:
                 "wood": int(start_res.get("wood", 6)),
                 "stone": int(start_res.get("stone", 4)),
                 "food": int(start_res.get("food", 16)),
+                "science": int(start_res.get("science", 0)),
             }
             self.unlocked_buildings = []
+            self.unlocked_techs = []
             self.build_progress = {}
             self.weather = "sunny"
             self.weather_ticks = 0
@@ -1564,8 +1703,11 @@ class WorldStore:
             await self._broadcast()
             return self.snapshot()
 
-    def _spawn_map_bonus(self) -> None:
-        kind = random.choice(["chest", "honey", "fish_school"])
+    def _spawn_map_bonus(self, force_kind: str | None = None) -> None:
+        pool = ["chest", "honey", "fish_school"]
+        if "observatory" in self.unlocked_buildings or self.weather == "aurora" or "dimensional_resonance" in self.unlocked_techs:
+            pool.append("meteorite")
+        kind = force_kind or random.choice(pool)
         wrects = self.layout.get("water_rects") or []
         if kind == "fish_school" and wrects:
             r = random.choice(wrects)
@@ -1578,14 +1720,19 @@ class WorldStore:
             gx, gy = random.choice(groves)
             tx = round(clamp(float(gx) + 1.2, 5.0, MAP_TW - 6.0), 1)
             ty = round(clamp(float(gy) + 1.2, 5.0, MAP_TH - 6.0), 1)
-            label = "🎁 Cofre del Valle · ¡clic!" if kind == "chest" else "🍯 Panal Silvestre · ¡clic!"
+            if kind == "meteorite":
+                label = "☄️ Meteorito Estelar · ¡clic!"
+            elif kind == "chest":
+                label = "🎁 Cofre del Valle · ¡clic!"
+            else:
+                label = "🍯 Panal Silvestre · ¡clic!"
         self.map_bonuses.append({
             "id": f"mb-{int(time.time() * 1000)}-{random.randint(10, 99)}",
             "kind": kind,
             "label": label,
             "tx": tx,
             "ty": ty,
-            "ttl": 230,
+            "ttl": 250,
         })
 
     async def claim_map_bonus(self, bonus_id: str) -> dict[str, Any]:
@@ -1595,10 +1742,18 @@ class WorldStore:
                 raise HTTPException(status_code=404, detail="Hallazgo ya recogido")
             self.map_bonuses = [b for b in self.map_bonuses if b["id"] != bonus_id]
             kind = target["kind"]
-            if kind == "chest":
+            if kind == "meteorite":
+                self.resources["science"] = self.resources.get("science", 0) + 22
+                self.resources["stone"] += 18
+                each = max(10, 48 // max(1, len(self.npcs)))
+                for n in self.npcs.values():
+                    n["credits"] += each
+                msg = f"☄️ ¡Meteorito Estelar estudiado! (+22🔮 Ciencia, +18🪨 y +{each}🪙 por aldeano)"
+            elif kind == "chest":
                 self.resources["wood"] += 18
                 self.resources["stone"] += 18
-                msg = "🎁 ¡Cofre del Valle abierto! (+18🪵 +18🪨)"
+                self.resources["science"] = self.resources.get("science", 0) + 4
+                msg = "🎁 ¡Cofre del Valle abierto! (+18🪵 +18🪨 +4🔮)"
             elif kind == "fish_school":
                 self.resources["food"] += 15
                 each = max(10, 60 // max(1, len(self.npcs)))
@@ -1683,6 +1838,35 @@ class WorldStore:
             self.stimulus_banner = {"source": "aldea", "kind": "festival", "value": cost, "message": msg, "ts": time.strftime("%H:%M:%S")}
             self.stimulus_ticks = 80
             self._persist_event("system", "gift", "plaza", value=-cost, message=msg)
+            self._persist_state()
+            await self._broadcast()
+            return self.snapshot()
+
+    async def research_tech(self, tech_id: str) -> dict[str, Any]:
+        async with self._lock:
+            tech = next((t for t in TECH_TREE if t["id"] == tech_id), None)
+            if tech is None:
+                raise HTTPException(status_code=404, detail="Tecnología no encontrada")
+            if tech_id in self.unlocked_techs:
+                raise HTTPException(status_code=409, detail="Tecnología ya investigada")
+            sci = int(self.resources.get("science", 0))
+            if sci < tech["cost"]:
+                raise HTTPException(status_code=409, detail=f"Necesitas {tech['cost']} 🔮 Ciencia (tienes {sci} 🔮)")
+            self.resources["science"] = sci - tech["cost"]
+            self.unlocked_techs.append(tech_id)
+            for n in self.npcs.values():
+                n["mood"] = clamp(n["mood"] + 18)
+                n["celebrate_ticks"] = 30
+                n["reward_text"] = f"🧬 {tech['name']}"
+                n["reward_ticks"] = 28
+                self._enrich_npc(n)
+            if tech_id in ("dimensional_resonance", "solar_ascension"):
+                self.weather = "aurora"
+                self.weather_ticks = max(self.weather_ticks, 240)
+            msg = f"🧬 ¡Avance civilizatorio: {tech['icon']} {tech['name']}! ({tech['bonus']})"
+            self.stimulus_banner = {"source": "academia", "kind": "tech", "value": tech["cost"], "message": msg, "ts": time.strftime("%H:%M:%S")}
+            self.stimulus_ticks = 85
+            self._persist_event("system", "tech", "academia", value=tech["cost"], message=msg, extra={"tech_id": tech_id})
             self._persist_state()
             await self._broadcast()
             return self.snapshot()
@@ -1833,7 +2017,8 @@ class WorldStore:
     def snapshot(self) -> dict[str, Any]:
         hh = int(self.hour)
         mm = int((self.hour - hh) * 60)
-        era = compute_village_era(len(self.unlocked_buildings))
+        era = compute_village_era(len(self.unlocked_buildings), len(self.unlocked_techs))
+        self.resources.setdefault("science", 0)
         return {
             "world": {
                 "world_id": self.world_id,
@@ -1855,6 +2040,8 @@ class WorldStore:
                 "total_credits": sum(int(n.get("credits", 0)) for n in self.npcs.values()),
                 "map_bonuses": list(self.map_bonuses),
                 "unlocked_buildings": self.unlocked_buildings,
+                "unlocked_techs": self.unlocked_techs,
+                "tech_tree": TECH_TREE,
                 "all_buildings": BUILDINGS,
                 "next_building": self._next_building(),
                 "build_progress": self.build_progress,
@@ -2061,6 +2248,11 @@ async def boost_project() -> dict[str, Any]:
 @app.post("/api/projects/banquet")
 async def royal_banquet() -> dict[str, Any]:
     return await store.host_royal_banquet()
+
+
+@app.post("/api/tech/{tech_id}/research")
+async def research_technology(tech_id: str) -> dict[str, Any]:
+    return await store.research_tech(tech_id)
 
 
 @app.post("/api/sim")

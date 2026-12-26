@@ -4,19 +4,19 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aldea del Valle · EDEM E2E</title>
-  <link rel="stylesheet" href="/static/style.css?v=clean-hud-fx-9" />
+  <link rel="stylesheet" href="/static/style.css?v=astral-civ-11" />
 </head>
 <body>
   <canvas id="worldCanvas"></canvas>
 
-  <!-- SLEEK SINGLE-ROW TOP HUD -->
+  <!-- SLEEK ZERO-TRUNCATION TOP HUD -->
   <header class="hud-top" id="hudTop">
     <div class="hud-title-box">
       <div class="hud-dot" id="connDot" title="Conexión SSE en tiempo real"></div>
       <div class="title-texts">
         <div class="title-line">
           <h1 id="worldName">Aldea del Valle</h1>
-          <span id="eraBadge" class="era-badge" title="Era histórica de la aldea">🌱 Era 1</span>
+          <span id="eraBadge" class="era-badge" title="Era histórica de la civilización">🌱 Era 1 · Asentamiento</span>
           <span id="dbBadge" class="db-badge" title="Modo de persistencia">postgres</span>
           <span id="evCountBadge" class="ev-badge" style="display:none">0 ev</span>
         </div>
@@ -32,16 +32,15 @@
       <span class="res-pill" title="Piedra extraída en la cantera">🪨 <small class="res-lbl">Piedra</small> <strong id="resStone">0</strong></span>
       <span class="res-pill" title="Comida cosechada en el huerto y pescada en el puerto">🌾 <small class="res-lbl">Comida</small> <strong id="resFood">0</strong></span>
       <span class="res-pill coins-pill" title="Oro total acumulado por los habitantes">🪙 <small class="res-lbl">Oro</small> <strong id="resCoins">0</strong></span>
-      <span class="res-pill next-up" id="nextBuildPill" title="Siguiente proyecto de construcción">🏗️ —</span>
-      <button class="hud-btn boost-build-btn" id="btnBoostBuild" title="Caravana del Gremio (-120🪙 → +28🪵 +24🪨 e impulsar obra)">⚡ Obra</button>
-      <button class="hud-btn banquet-btn" id="btnBanquet" title="Celebrar Gran Banquete Real (-200🪙 → sacia hambre, +energía, +XP a todos y desata Festival con fuegos)">🎉</button>
+      <span class="res-pill science-pill" title="Ciencia generada en Academia, Observatorio, Torre IoT y Meteoritos para desbloquear Tecnologías">🔮 <small class="res-lbl">Ciencia</small> <strong id="resScience">0</strong></span>
     </div>
 
     <div class="hud-actions">
-      <div class="stim-group" title="Clima y eventos en vivo (POST /api/stimulus)">
+      <div class="stim-group" title="Clima y eventos cósmicos en vivo (POST /api/stimulus)">
         <button class="hud-btn stim-btn" data-stim="sun" title="Cielo despejado">☀</button>
         <button class="hud-btn stim-btn" data-stim="rain" title="Tormenta en el valle (cultivos ×2)">🌧</button>
         <button class="hud-btn stim-btn" data-stim="festival" title="Gran Festival: fuegos artificiales, banderines, ventas ×1.5 y +ánimo">🌸</button>
+        <button class="hud-btn stim-btn" data-stim="aurora" title="Aurora Astral y Lluvia de Estrellas: Ciencia ×2, XP ×1.5 y Meteorito Estelar">☄️</button>
         <button class="hud-btn stim-btn" data-stim="supply" title="Enviar cofre Cloud de suministros">📦</button>
       </div>
       <button class="hud-btn sql-btn" id="btnSql" title="Ver tablas PostgreSQL y consultas SQL en vivo">🗄️ SQL</button>
@@ -52,6 +51,17 @@
       <button class="hud-btn" id="btnToggleSide" title="Mostrar / ocultar panel lateral">▸</button>
     </div>
   </header>
+
+  <!-- UNCUT CENTERED NEXT PROJECT & CIVILIZATION RIBBON -->
+  <div class="hud-project-bar" id="hudProjectBar">
+    <div class="next-project-pill" id="nextBuildWrap">
+      <span id="nextBuildPill">🏗️ —</span>
+      <div class="next-project-track"><div class="next-project-fill" id="nextBuildFill"></div></div>
+    </div>
+    <button class="hud-btn boost-build-btn" id="btnBoostBuild" title="Caravana del Gremio (-120🪙 → +28🪵 +24🪨 e impulsar obra)">⚡ Obra</button>
+    <button class="hud-btn banquet-btn" id="btnBanquet" title="Celebrar Gran Banquete Real (-200🪙 → sacia hambre, +energía, +XP y desata Festival)">🎉 Banquete</button>
+    <button class="hud-btn tech-ribbon-btn" id="btnOpenTech" title="Abrir Árbol de Tecnologías de la Civilización">🧬 Tecnologías <span id="techReadyBadge">0/8</span></button>
+  </div>
 
   <!-- LIVE DISCONNECT / RECONNECTING ALERT BANNER -->
   <div class="conn-banner" id="connBanner" style="display:none">
@@ -137,6 +147,7 @@
         <button class="ord-btn" data-task="farm" title="Cosechar en el huerto">🌾</button>
         <button class="ord-btn" data-task="fish" title="Pescar en el puerto">🎣</button>
         <button class="ord-btn" data-task="trade" title="Comerciar en el mercado">🪙</button>
+        <button class="ord-btn" data-task="research" title="Investigar Ciencia en Academia / Torre IoT">🔮</button>
         <button class="ord-btn" data-task="build" title="Priorizar construcción">🏗️</button>
         <button class="ord-btn" data-task="sleep" title="Ir a descansar">💤</button>
         <button class="ord-btn" data-task="chat" title="Charlar en la plaza">💬</button>
@@ -151,9 +162,10 @@
       <div class="travel-chip-row" id="travelStatus" aria-live="polite"></div>
     </div>
 
-    <!-- Clean Segmented Sidebar Switcher -->
+    <!-- Clean 4-Tab Segmented Sidebar Switcher -->
     <div class="side-tabs" role="tablist">
       <button class="side-tab active" data-stab="npcs" type="button">👥 Aldeanos</button>
+      <button class="side-tab" data-stab="tech" type="button">🧬 Ciencia <small id="techCountLbl">0</small></button>
       <button class="side-tab" data-stab="empire" type="button">🏛️ Imperio <small id="buildCountLbl">0</small></button>
       <button class="side-tab" data-stab="events" type="button">📜 Crónica</button>
     </div>
@@ -163,13 +175,19 @@
       <div id="npcList" class="npc-list"></div>
     </div>
 
-    <!-- Tab 2: Village Buildings & Active Travelers -->
+    <!-- Tab 2: Civilization Eras & 8-Tech Research Tree -->
+    <div class="side-pane" id="paneTech">
+      <div id="eraProgressCard" class="era-progress-card"></div>
+      <div id="techList" class="tech-list"></div>
+    </div>
+
+    <!-- Tab 3: Village Buildings & Active Travelers -->
     <div class="side-pane" id="paneEmpire">
       <div id="buildStrip" class="build-strip"></div>
       <div id="awayDetailList" class="away-detail-list"></div>
     </div>
 
-    <!-- Tab 3: Full-height PostgreSQL Event Chronicle -->
+    <!-- Tab 4: Full-height PostgreSQL Event Chronicle -->
     <div class="side-pane" id="paneEvents">
       <div id="eventList" class="event-list"></div>
     </div>
@@ -198,6 +216,6 @@
     </div>
   </section>
 
-  <script src="/static/game.js?v=clean-hud-fx-8"></script>
+  <script src="/static/game.js?v=astral-civ-11"></script>
 </body>
 </html>

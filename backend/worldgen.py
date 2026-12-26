@@ -221,7 +221,7 @@ def build_classic_layout() -> dict[str, Any]:
         "trade": [[17.6, 15.8, 1], [20.8, 15.8, 1], [19.2, 16.4, 0], [18.4, 16.2, 3]],
         "chat":  [[18.7, 10.7, 3], [20.3, 10.7, 2], [19.1, 11.5, 3], [20.0, 11.5, 2]],
     }
-    return {
+    return ensure_expansion_sites({
         "version": 2,
         "mode": "classic",
         "archetype": "classic_valley",
@@ -238,7 +238,7 @@ def build_classic_layout() -> dict[str, Any]:
         "unlock_roads": unlock_roads,
         "groves": groves,
         "work_stations": work_stations,
-    }
+    })
 
 
 ARCHETYPES: tuple[tuple[str, str], ...] = (
@@ -673,7 +673,7 @@ def build_procedural_layout(seed: str) -> dict[str, Any]:
         ],
     }
 
-    return {
+    return ensure_expansion_sites({
         "version": 2,
         "mode": "procedural",
         "archetype": arch_id,
@@ -691,7 +691,91 @@ def build_procedural_layout(seed: str) -> dict[str, Any]:
         "unlock_roads": unlock_roads,
         "groves": groves,
         "work_stations": work_stations,
-    }
+    })
+
+
+def ensure_expansion_sites(layout: dict[str, Any]) -> dict[str, Any]:
+    """Deterministically place late-era civilization monuments on dry, non-overlapping tiles."""
+    sites = layout.get("sites")
+    tn = layout.get("tile_nodes")
+    if not isinstance(sites, dict) or not isinstance(tn, dict):
+        return layout
+    required = ("academy", "observatory", "airship_dock", "citadel", "astral_spire")
+    if all(k in sites for k in required):
+        return layout
+
+    water_rects = layout.get("water_rects") or []
+    existing_pts: list[tuple[float, float]] = []
+    for k, v in sites.items():
+        if isinstance(v, list) and len(v) == 2 and all(isinstance(c, (int, float)) for c in v):
+            existing_pts.append((float(v[0]), float(v[1])))
+    pr = sites.get("plaza_rect")
+    if isinstance(pr, list) and len(pr) == 4:
+        existing_pts.append(((pr[0] + pr[2]) * 0.5, (pr[1] + pr[3]) * 0.5))
+    for rk in layout.get("rocks") or []:
+        existing_pts.append((float(rk["tx"]), float(rk["ty"])))
+    for tr in layout.get("trees") or []:
+        existing_pts.append((float(tr["tx"]), float(tr["ty"])))
+
+    def is_clear(tx: float, ty: float, w: float, h: float) -> bool:
+        if tx < 2.5 or tx + w > MAP_W - 2.5 or ty < 2.0 or ty + h > MAP_H - 2.5:
+            return False
+        for x0, y0, x1, y1 in water_rects:
+            if tx + w + 1.2 >= x0 and tx - 1.2 <= x1 and ty + h + 1.2 >= y0 and ty - 1.2 <= y1:
+                return False
+        cx, cy = tx + w * 0.5, ty + h * 0.5
+        for ex, ey in existing_pts:
+            if abs(cx - (ex + 2.0)) < 5.0 and abs(cy - (ey + 1.8)) < 4.5:
+                return False
+        return True
+
+    specs = [
+        ("academy",      3.2, 3.2, tn.get("tower") or tn["hub"],        "tower"),
+        ("observatory",  3.2, 3.2, tn.get("wonder") or tn["quarry"],    "wonder"),
+        ("airship_dock", 3.2, 5.0, tn.get("east_village") or tn["hub"], "east_village"),
+        ("citadel",      4.2, 5.5, tn.get("hub"),                       "hub"),
+        ("astral_spire", 4.0, 4.2, tn.get("wonder") or tn["torii"],     "wonder"),
+    ]
+    offsets = [
+        (-5.5, -1.5), (5.5, -1.5), (-5.5, 4.2), (5.5, 4.2), (0.0, -5.8), (0.0, 5.8),
+        (-8.5, 0.5), (8.5, 0.5), (-8.5, -4.8), (8.5, -4.8), (-8.5, 5.5), (8.5, 5.5),
+        (-12.0, 2.0), (12.0, 2.0), (-12.0, -4.0), (12.0, -4.0), (0.0, 9.5), (0.0, -9.0),
+    ]
+    unlock_roads = layout.setdefault("unlock_roads", {})
+    for key, w, h, anchor, road_node in specs:
+        if key in sites:
+            continue
+        ax, ay = float(anchor[0]), float(anchor[1])
+        chosen: list[float] | None = None
+        for dx, dy in offsets:
+            cand_x = round(ax + dx - w * 0.5, 1)
+            cand_y = round(ay + dy - h * 0.5, 1)
+            if is_clear(cand_x, cand_y, w, h):
+                chosen = [cand_x, cand_y]
+                break
+        if chosen is None:
+            for gy in range(4, MAP_H - 9, 4):
+                for gx in range(5, MAP_W - 9, 5):
+                    if is_clear(float(gx), float(gy), w, h):
+                        chosen = [float(gx), float(gy)]
+                        break
+                if chosen is not None:
+                    break
+        if chosen is None:
+            chosen = [round(clamp_val(ax + 4.0, 3.0, MAP_W - 8.0), 1), round(clamp_val(ay + 3.0, 2.5, MAP_H - 8.0), 1)]
+        sites[key] = chosen
+        existing_pts.append((chosen[0], chosen[1]))
+        if key not in unlock_roads and road_node in tn:
+            unlock_roads[key] = _carve_road(tn[road_node][0], tn[road_node][1], chosen[0] + w * 0.5, chosen[1] + h * 0.85, horizontal_first=True)
+
+    # Clear ambient perimeter grove trees directly covering expansion monument pads
+    new_pads = [sites[k] for k in required if isinstance(sites.get(k), list)]
+    if isinstance(layout.get("groves"), list):
+        layout["groves"] = [
+            g for g in layout["groves"]
+            if not any(abs(g[0] - p[0] - 1.5) < 3.6 and abs(g[1] - p[1] - 1.5) < 3.6 for p in new_pads)
+        ]
+    return layout
 
 
 def resolve_world_layout(config: dict[str, Any]) -> dict[str, Any]:
@@ -700,7 +784,7 @@ def resolve_world_layout(config: dict[str, Any]) -> dict[str, Any]:
     existing = config.get("layout")
     if isinstance(existing, dict) and "tile_nodes" in existing:
         if existing.get("mode") == "classic" or existing.get("version") == 2:
-            return existing
+            return ensure_expansion_sites(copy.deepcopy(existing))
     if seed:
         return build_procedural_layout(seed)
     return build_classic_layout()
