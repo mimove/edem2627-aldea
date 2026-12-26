@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aldea del Valle · EDEM E2E</title>
-  <link rel="stylesheet" href="/static/style.css?v=open-world-quests-14" />
+  <link rel="stylesheet" href="/static/style.css?v=epic-boss-relics-16" />
 </head>
 <body>
   <canvas id="worldCanvas"></canvas>
@@ -16,7 +16,7 @@
       <div class="title-texts">
         <div class="title-line">
           <h1 id="worldName">Aldea del Valle</h1>
-          <span id="eraBadge" class="era-badge" title="Era histórica de la civilización">🌱 Era 1 · Asentamiento</span>
+          <span id="eraBadge" class="era-badge" title="Era histórica y edad arquitectónica de la civilización">🌱 Era 1 · Asentamiento</span>
           <span id="dbBadge" class="db-badge" title="Modo de persistencia">postgres</span>
           <span id="evCountBadge" class="ev-badge" style="display:none">0 ev</span>
         </div>
@@ -28,11 +28,26 @@
     </div>
 
     <div class="res-bar">
-      <span class="res-pill" title="Madera obtenida talando en el bosque">🪵 <small class="res-lbl">Madera</small> <strong id="resWood">0</strong></span>
-      <span class="res-pill" title="Piedra extraída en la cantera">🪨 <small class="res-lbl">Piedra</small> <strong id="resStone">0</strong></span>
-      <span class="res-pill" title="Comida cosechada en el huerto y pescada en el puerto">🌾 <small class="res-lbl">Comida</small> <strong id="resFood">0</strong></span>
-      <span class="res-pill coins-pill" title="Oro total acumulado por los habitantes">🪙 <small class="res-lbl">Oro</small> <strong id="resCoins">0</strong></span>
-      <span class="res-pill science-pill" title="Ciencia generada en Academia, Observatorio, Torre IoT y Meteoritos para desbloquear Tecnologías">🔮 <small class="res-lbl">Ciencia</small> <strong id="resScience">0</strong></span>
+      <span class="res-pill wood-pill" title="Madera obtenida talando en el bosque">
+        <svg class="res-svg" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="8" width="11" height="5" rx="2" fill="#92400e" stroke="#451a03" stroke-width="1"/><rect x="3" y="4" width="11" height="5" rx="2" fill="#b45309" stroke="#451a03" stroke-width="1"/><circle cx="13.2" cy="6.5" r="2.2" fill="#fde68a" stroke="#78350f" stroke-width="0.9"/><circle cx="11.2" cy="10.5" r="2.2" fill="#fcd34d" stroke="#78350f" stroke-width="0.9"/></svg>
+        <small class="res-lbl">Madera</small> <strong id="resWood">0</strong>
+      </span>
+      <span class="res-pill stone-pill" title="Piedra extraída en la cantera">
+        <svg class="res-svg" viewBox="0 0 16 16" aria-hidden="true"><polygon points="3,12 2,7 6,3 12,4 14,9 12,13" fill="#94a3b8" stroke="#1e293b" stroke-width="1.1"/><polygon points="6,3 12,4 10,8 4,7" fill="#e2e8f0"/><polygon points="10,8 12,4 14,9 12,13 9,12" fill="#64748b"/></svg>
+        <small class="res-lbl">Piedra</small> <strong id="resStone">0</strong>
+      </span>
+      <span class="res-pill food-pill" title="Comida cosechada en el huerto y pescada en el puerto">
+        <svg class="res-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14 C6 10, 9 6, 13 2" stroke="#84cc16" stroke-width="1.4" fill="none"/><ellipse cx="10.5" cy="4.5" rx="2.3" ry="1.3" transform="rotate(-35 10.5 4.5)" fill="#fde047" stroke="#a16207" stroke-width="0.7"/><ellipse cx="8.2" cy="7.2" rx="2.3" ry="1.3" transform="rotate(-35 8.2 7.2)" fill="#facc15" stroke="#a16207" stroke-width="0.7"/><ellipse cx="6.2" cy="9.8" rx="2.2" ry="1.2" transform="rotate(-35 6.2 9.8)" fill="#fbbf24" stroke="#a16207" stroke-width="0.7"/></svg>
+        <small class="res-lbl">Comida</small> <strong id="resFood">0</strong>
+      </span>
+      <span class="res-pill coins-pill" title="Oro total acumulado por los habitantes">
+        <svg class="res-svg gold-svg" viewBox="0 0 16 16" aria-hidden="true"><defs><linearGradient id="g24k" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="48%" stop-color="#facc15"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs><circle cx="6" cy="9.5" r="4.8" fill="#d97706" stroke="#78350f" stroke-width="1"/><circle cx="6" cy="9" r="3.9" fill="url(#g24k)"/><circle cx="10.2" cy="6.6" r="4.9" fill="#b45309" stroke="#78350f" stroke-width="1"/><circle cx="10.2" cy="6.1" r="4.1" fill="url(#g24k)"/><polygon points="10.2,3.3 11,5.2 13,5.4 11.4,6.6 11.9,8.5 10.2,7.4 8.5,8.5 9,6.6 7.4,5.4 9.4,5.2" fill="#fffbeb"/></svg>
+        <small class="res-lbl">Oro</small> <strong id="resCoins">0</strong>
+      </span>
+      <span class="res-pill science-pill" title="Ciencia generada en Academia, Observatorio, Torre IoT y Meteoritos para desbloquear Tecnologías">
+        <svg class="res-svg" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.5 13.5,6.2 11.2,14 4.8,14 2.5,6.2" fill="#a855f7" stroke="#3b0764" stroke-width="1"/><polygon points="8,2.4 12.4,6.3 8,9.2 3.6,6.3" fill="#e879f9"/><polygon points="8,2.8 10.2,6.2 8,8.2" fill="#67e8f9"/></svg>
+        <small class="res-lbl">Ciencia</small> <strong id="resScience">0</strong>
+      </span>
     </div>
 
     <div class="hud-actions">
@@ -58,10 +73,31 @@
       <span id="nextBuildPill">🏗️ —</span>
       <div class="next-project-track"><div class="next-project-fill" id="nextBuildFill"></div></div>
     </div>
-    <button class="hud-btn boost-build-btn" id="btnBoostBuild" title="Caravana del Gremio (-120🪙 → +28🪵 +24🪨 e impulsar obra)">⚡ Obra</button>
-    <button class="hud-btn banquet-btn" id="btnBanquet" title="Celebrar Gran Banquete Real (-200🪙 → sacia hambre, +energía, +XP y desata Festival)">🎉 Banquete</button>
-    <button class="hud-btn quest-ribbon-btn" id="btnOpenQuests" title="Ver Misiones del Mundo Abierto y enviar aventureros">⚔️ Misiones <span id="questReadyBadge">0</span></button>
-    <button class="hud-btn tech-ribbon-btn" id="btnOpenTech" title="Abrir Árbol de Tecnologías de la Civilización">🧬 Tecnologías <span id="techReadyBadge">0/8</span></button>
+    <button class="hud-btn golden-age-pill" id="goldenAgePill" type="button" title="Esplendor hacia Edad de Oro (Civ VI): obras, misiones, tecnologías y niveles cargan 100 pts → Producción, Oro, Ciencia y XP ×1.5">
+      <span id="goldenAgeText">🌟 Esplendor 0/100</span>
+      <span class="ga-mini-track"><span class="ga-mini-fill" id="goldenAgeFill"></span></span>
+    </button>
+    <button class="hud-btn boost-build-btn" id="btnBoostBuild" title="Caravana del Gremio (-120 Oro → +28 Madera +24 Piedra e impulsar obra)">⚡ Obra</button>
+    <button class="hud-btn miracle-btn" id="btnMiracle" title="Invocar Milagro Solar (-150 Oro → rayo celestial, +50 Energía, cosecha al 100%, cofre y +28 Esplendor)">✨ Milagro</button>
+    <button class="hud-btn banquet-btn" id="btnBanquet" title="Celebrar Gran Banquete Real (-200 Oro → sacia hambre, +energía, +XP y desata Festival)">🎉 Banquete</button>
+    <button class="hud-btn boss-ribbon-btn" id="btnBossEvent" title="Desafío de Jefe Épico Cooperativo en la Frontera (gana Reliquias Legendarias)">🐉 <span id="bossRibbonLbl">Coloso</span></button>
+    <button class="hud-btn quest-ribbon-btn" id="btnOpenQuests" title="Ver Misiones del Mundo Abierto, Reliquias y Logros">⚔️ Misiones <span id="questReadyBadge">0</span></button>
+    <button class="hud-btn tech-ribbon-btn" id="btnOpenTech" title="Abrir Árbol de Tecnologías de la Civilización">🧬 <span id="techReadyBadge">0/8</span></button>
+  </div>
+
+  <!-- CLASSROOM CINEMA SHOWCASE WATERMARK (visible only in 🎬 Cinema Mode) -->
+  <div class="cinema-watermark" id="cinemaWatermark" style="display:none">
+    <strong id="cinemaTitle">Aldea del Valle</strong>
+    <span id="cinemaMeta">Modo Cine · Pulsa ESC o 🎬 para mostrar interfaz</span>
+  </div>
+
+  <!-- CINEMATIC AGE OF EMPIRES ERA-UP HERALDIC BANNER -->
+  <div class="age-up-banner" id="ageUpBanner" style="display:none">
+    <div class="age-up-crest">👑</div>
+    <div class="age-up-texts">
+      <strong id="ageUpTitle">¡NUEVA EDAD ALCANZADA!</strong>
+      <span id="ageUpSub">Arquitectura de la aldea evolucionada</span>
+    </div>
   </div>
 
   <!-- LIVE DISCONNECT / RECONNECTING ALERT BANNER -->
@@ -83,6 +119,7 @@
       <button class="cam-btn" id="btnZoomReset" title="Ajustar mapa completo (doble clic)">⟲</button>
       <button class="cam-btn" id="btnZoomOut" title="Alejar">－</button>
       <button class="cam-btn" id="btnLabels" title="Mostrar / ocultar carteles de todos los edificios (o pasa el ratón sobre un edificio)">🏷️</button>
+      <button class="cam-btn" id="btnCinema" title="Modo Cine / Proyector de Clase (oculta paneles y recorre el mundo · tecla ESC para salir)">🎬</button>
       <button class="cam-btn active" id="btnMinimap" title="Mostrar / ocultar radar del mundo">🗺️</button>
     </div>
     <div class="minimap-card" id="minimapWrap">
@@ -108,6 +145,7 @@
           <div class="insp-rank" id="inspRank">🌱 Aprendiz</div>
           <div class="insp-meta-line">
             <span class="insp-role" id="inspRole">Panadera</span>
+            <span class="insp-trait" id="inspTrait" title="Rasgo innato de personalidad">🔥 Incansable</span>
             <span class="insp-origin" id="inspOrigin"></span>
           </div>
           <div class="insp-task" id="inspTask">En la aldea</div>
@@ -147,7 +185,7 @@
         <button class="ord-btn" data-task="mine" title="Picar en la cantera">⛏️</button>
         <button class="ord-btn" data-task="farm" title="Cosechar en el huerto">🌾</button>
         <button class="ord-btn" data-task="fish" title="Pescar en el puerto">🎣</button>
-        <button class="ord-btn" data-task="trade" title="Comerciar en el mercado">🪙</button>
+        <button class="ord-btn" data-task="trade" title="Comerciar oro en el mercado"><svg class="inl-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#facc15" stroke="#78350f" stroke-width="1.2"/><polygon points="8,3.6 9.2,6.4 12.2,6.7 9.9,8.6 10.6,11.5 8,9.9 5.4,11.5 6.1,8.6 3.8,6.7 6.8,6.4" fill="#fffbeb"/></svg></button>
         <button class="ord-btn" data-task="research" title="Investigar Ciencia en Academia / Torre IoT">🔮</button>
         <button class="ord-btn" data-task="build" title="Priorizar construcción">🏗️</button>
         <button class="ord-btn" data-task="sleep" title="Ir a descansar">💤</button>
@@ -182,8 +220,9 @@
       <div id="techList" class="tech-list"></div>
     </div>
 
-    <!-- Tab 3: Open-World Quests, Monuments & Active Travelers -->
+    <!-- Tab 3: Epic Bosses, Open-World Quests, Legendary Relics, Achievements & Monuments -->
     <div class="side-pane" id="paneEmpire">
+      <div id="bossRaidCard" class="boss-raid-card"></div>
       <div class="quest-board-box">
         <div class="quest-board-head">
           <div>
@@ -194,6 +233,10 @@
         </div>
         <div id="questList" class="quest-list"></div>
       </div>
+      <div class="empire-sec-lbl">🏺 Museo de Reliquias Legendarias <small id="relicCountLbl">0/8</small></div>
+      <div id="relicShelf" class="relic-shelf"></div>
+      <div class="empire-sec-lbl">🏆 Logros de Civilización <small id="achievCountLbl">0/8</small></div>
+      <div id="achievStrip" class="achiev-strip"></div>
       <div class="empire-sec-lbl">🏛️ Monumentos y Obras Construidas</div>
       <div id="buildStrip" class="build-strip"></div>
       <div id="awayDetailList" class="away-detail-list"></div>
@@ -228,6 +271,6 @@
     </div>
   </section>
 
-  <script src="/static/game.js?v=open-world-quests-14"></script>
+  <script src="/static/game.js?v=epic-boss-relics-16"></script>
 </body>
 </html>

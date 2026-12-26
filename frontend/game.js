@@ -113,13 +113,60 @@
   const DEFAULT_SPRITE_ORDER = ['woman', 'hunter', 'villager3', 'noble', 'villager1', 'princess', 'monk', 'villager4'];
   const FOODS = ['foodOnigiri', 'foodNoodle', 'foodMeat', 'foodHoney', 'foodFish'];
   const BUILD_ICONS = {
-    farm: '🌾', well: '🪣', market: '🏪', house2: '🏠', windmill: '⚙️',
-    workshop: '⚒️', tower: '📡', dock: '🎣', torii: '⛩️', wonder: '✨',
+    farm: '🌾', well: '⛲', market: '🏛️', house2: '🏠', windmill: '⚙️',
+    workshop: '⚒️', tower: '📡', dock: '⚓', torii: '⛩️', wonder: '✨',
     academy: '📚', observatory: '🔭', airship_dock: '🎈', citadel: '🏯', astral_spire: '☄️',
-    farm_2: '🌾', market_2: '🏪', workshop_2: '⚒️',
-    east_village: '🏘️', south_village: '🏘️',
+    farm_2: '🌾', market_2: '🏛️', workshop_2: '⚒️',
+    east_village: '🏰', south_village: '🏰',
     east_bakery: '🥐', south_farm: '🌻', east_market: '⚖️', south_workshop: '🔨',
   };
+
+  // Bespoke 24K Gold & Pixel-Crisp Inline SVG Resource Icons (consistent across macOS, Linux & Windows!)
+  const ICON_SVG = {
+    gold: '<svg class="inl-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="9.5" r="4.6" fill="#d97706" stroke="#78350f" stroke-width="1"/><circle cx="6" cy="9" r="3.7" fill="#facc15"/><circle cx="10.2" cy="6.6" r="4.8" fill="#b45309" stroke="#78350f" stroke-width="1"/><circle cx="10.2" cy="6.1" r="4" fill="#fde047"/><polygon points="10.2,3.4 11,5.2 12.9,5.4 11.4,6.6 11.8,8.4 10.2,7.4 8.6,8.4 9,6.6 7.5,5.4 9.4,5.2" fill="#fffbeb"/></svg>',
+    wood: '<svg class="inl-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="8" width="11" height="5" rx="2" fill="#92400e" stroke="#451a03" stroke-width="1"/><rect x="3" y="4" width="11" height="5" rx="2" fill="#b45309" stroke="#451a03" stroke-width="1"/><circle cx="13.2" cy="6.5" r="2.1" fill="#fde68a" stroke="#78350f" stroke-width="0.9"/><circle cx="11.2" cy="10.5" r="2.1" fill="#fcd34d" stroke="#78350f" stroke-width="0.9"/></svg>',
+    stone: '<svg class="inl-ico" viewBox="0 0 16 16" aria-hidden="true"><polygon points="3,12 2,7 6,3 12,4 14,9 12,13" fill="#94a3b8" stroke="#1e293b" stroke-width="1.1"/><polygon points="6,3 12,4 10,8 4,7" fill="#e2e8f0"/><polygon points="10,8 12,4 14,9 12,13 9,12" fill="#64748b"/></svg>',
+    food: '<svg class="inl-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14 C6 10, 9 6, 13 2" stroke="#84cc16" stroke-width="1.4" fill="none"/><ellipse cx="10.5" cy="4.5" rx="2.3" ry="1.3" transform="rotate(-35 10.5 4.5)" fill="#fde047" stroke="#a16207" stroke-width="0.7"/><ellipse cx="8.2" cy="7.2" rx="2.3" ry="1.3" transform="rotate(-35 8.2 7.2)" fill="#facc15" stroke="#a16207" stroke-width="0.7"/><ellipse cx="6.2" cy="9.8" rx="2.2" ry="1.2" transform="rotate(-35 6.2 9.8)" fill="#fbbf24" stroke="#a16207" stroke-width="0.7"/></svg>',
+    science: '<svg class="inl-ico" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.5 13.5,6.2 11.2,14 4.8,14 2.5,6.2" fill="#a855f7" stroke="#3b0764" stroke-width="1"/><polygon points="8,2.4 12.4,6.3 8,9.2 3.6,6.3" fill="#e879f9"/><polygon points="8,2.8 10.2,6.2 8,8.2" fill="#67e8f9"/></svg>',
+  };
+
+  function richIcons(escapedStr) {
+    return String(escapedStr)
+      .replaceAll('🪙', ICON_SVG.gold)
+      .replaceAll('🪵', ICON_SVG.wood)
+      .replaceAll('🪨', ICON_SVG.stone)
+      .replaceAll('🌾', ICON_SVG.food)
+      .replaceAll('🔮', ICON_SVG.science);
+  }
+
+  function drawPixelGoldCoin(targetCtx, cx, cy, r = 3.8, spinPhase = 0) {
+    const rx = Math.max(1.2, Math.abs(Math.cos(spinPhase)) * r);
+    targetCtx.save();
+    targetCtx.fillStyle = '#78350f';
+    targetCtx.beginPath();
+    targetCtx.ellipse(cx, cy + 0.5, rx + 0.8, r + 0.8, 0, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.fillStyle = '#f59e0b';
+    targetCtx.beginPath();
+    targetCtx.ellipse(cx, cy, rx + 0.2, r + 0.2, 0, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.fillStyle = '#fde047';
+    targetCtx.beginPath();
+    targetCtx.ellipse(cx, cy - 0.2, Math.max(0.8, rx * 0.78), r * 0.78, 0, 0, Math.PI * 2);
+    targetCtx.fill();
+    if (rx > 1.8) {
+      targetCtx.fillStyle = '#fffbeb';
+      targetCtx.fillRect(Math.round(cx - rx * 0.35), Math.round(cy - r * 0.45), 1.5, 1.5);
+    }
+    targetCtx.restore();
+  }
+
+  function getArchAge(eraTier) {
+    if (eraTier >= 6) return 4; // Edad Arcana y Astral
+    if (eraTier >= 4) return 3; // Edad Imperial Dorada
+    if (eraTier >= 3) return 2; // Edad de la Piedra
+    return 1;                   // Edad de la Madera
+  }
 
   // Synthesized cozy 16-bit Web Audio SFX
   const SFX = (() => {
@@ -207,12 +254,19 @@
     musicIdx++;
   }, 460);
 
-  const cam = { zoom: 1.0, panX: 0, panY: 0, followNpc: false, dragging: false, dragMoved: false, sx: 0, sy: 0, spx: 0, spy: 0 };
+  const cam = { zoom: 1.0, panX: 0, panY: 0, shake: 0, cinema: false, cinemaClock: 0, followNpc: false, dragging: false, dragMoved: false, sx: 0, sy: 0, spx: 0, spy: 0 };
 
   let snapshot = null;
   let selectedNpcId = null;
   let prevUnlocked = null;
+  let prevEraTier = null;
+  let prevGoldenActive = false;
+  let ageUpTimer = null;
   let prevQuestsDone = null;
+  let prevBossesDone = null;
+  let lastBossPos = null;
+  let heroBolts = [];
+  let miracleAnim = 0;
   let lastStimTs = null;
   let seenTransits = new Set();
   let portalAnimations = [];
@@ -240,6 +294,7 @@
     ph: i * 1.9,
   }));
   const caravan = { u: 0.15, dir: 1, pause: 0, lastCoinStep: -1 };
+  const tradeShip = { u: 0.2, dir: 1, pause: 0, lastUnload: -1, px: 0, py: 0, active: false };
   let lightningFlash = 0;
   let lightningBolt = null;
   let nextThunderAt = 4;
@@ -313,11 +368,12 @@
   resize();
 
   function getStageMetrics() {
-    const sideCollapsed = document.body.classList.contains('side-collapsed') || lastW <= 960;
-    const sidePad = sideCollapsed ? 12 : 288;
-    const topPad = 84;
+    const cinema = document.body.classList.contains('cinema-mode');
+    const sideCollapsed = cinema || document.body.classList.contains('side-collapsed') || lastW <= 960;
+    const sidePad = cinema ? 10 : (sideCollapsed ? 12 : 288);
+    const topPad = cinema ? 10 : 84;
     const botPad = 10;
-    const leftPad = 12;
+    const leftPad = cinema ? 10 : 12;
     const availW = Math.max(320, lastW - sidePad - leftPad);
     const availH = Math.max(240, lastH - topPad - botPad);
     const baseScale = Math.min(availW / VW, availH / VH);
@@ -329,8 +385,8 @@
     const scale = baseScale * cam.zoom;
     const dw = VW * scale;
     const dh = VH * scale;
-    const maxPanX = Math.max(0, (dw - availW) * 0.62 + 130);
-    const maxPanY = Math.max(0, (dh - availH) * 0.62 + 95);
+    const maxPanX = cam.cinema ? Math.max(0, (dw - availW) * 0.5) : Math.max(0, (dw - availW) * 0.62 + 130);
+    const maxPanY = cam.cinema ? Math.max(0, (dh - availH) * 0.5) : Math.max(0, (dh - availH) * 0.62 + 95);
     cam.panX = Math.max(-maxPanX, Math.min(maxPanX, cam.panX));
     cam.panY = Math.max(-maxPanY, Math.min(maxPanY, cam.panY));
     return {
@@ -382,7 +438,7 @@
     return [colOff + 1, rowOff + 1];
   }
 
-  function buildTerrain(built, layout) {
+  function buildTerrain(built, layout, archAge = 1) {
     if (!IMG.floor.complete || !IMG.floor.naturalWidth || !IMG.water.complete || !IMG.water.naturalWidth || !layout) return;
 
     // 0 = grass, 1 = dirt road, 2 = golden plaza, 3 = water, 4 = bridge
@@ -412,19 +468,19 @@
       }
     });
 
-    // Satellite golden plazas when East / South villages reach high levels!
+    // Satellite golden plazas when East / South villages reach high levels or Imperial Age!
     const eastLv = 1 + built.filter(id => /^east_village_[0-9]+$/.test(id)).length;
     const southLv = 1 + built.filter(id => /^south_village_[0-9]+$/.test(id)).length;
     const evNode = layout.tile_nodes?.east_village;
     const svNode = layout.tile_nodes?.south_village;
-    if (built.includes('east_village') && eastLv >= 3 && evNode) {
+    if (built.includes('east_village') && (eastLv >= 3 || archAge >= 3) && evNode) {
       paint(Math.round(evNode[0]) - 2, Math.round(evNode[1]) - 1, Math.round(evNode[0]) + 2, Math.round(evNode[1]) + 1, 2, true);
     }
-    if (built.includes('south_village') && southLv >= 3 && svNode) {
+    if (built.includes('south_village') && (southLv >= 3 || archAge >= 3) && svNode) {
       paint(Math.round(svNode[0]) - 2, Math.round(svNode[1]) - 1, Math.round(svNode[0]) + 2, Math.round(svNode[1]) + 1, 2, true);
     }
 
-    // 3. Central golden cobblestone plaza & wooden bridge(s)
+    // 3. Central golden cobblestone plaza & bridge(s)
     const pr = layout.sites?.plaza_rect || [17, 9, 21, 12];
     paint(pr[0], pr[1], pr[2], pr[3], 2, true);
     const br = layout.sites?.bridge || [28, 9];
@@ -463,7 +519,7 @@
       tctx.fillRect(0, 0, VW, VH);
     }
 
-    // Pass 2: Autotiled Dirt Roads
+    // Pass 2: Autotiled Roads + Age of Empires Architectural Paving Evolution!
     const isRoadLike = (x, y) => {
       if (x < 0 || x >= MAP_W || y < 0 || y >= MAP_H) return false;
       return grid[y][x] === 1 || grid[y][x] === 2 || grid[y][x] === 4;
@@ -477,25 +533,78 @@
             tc = 12; tr = 11;
           }
           tctx.drawImage(IMG.floor, tc * 16, tr * 16, 16, 16, x * 16, y * 16, 16, 16);
+
+          // Age 2+ (Era 3+): Dressed Cobblestones & Imperial Flagstone Avenues inlaid inside road margins!
+          if (grid[y][x] === 1 && archAge >= 2) {
+            const n = isRoadLike(x, y - 1), s = isRoadLike(x, y + 1);
+            const w = isRoadLike(x - 1, y), e = isRoadLike(x + 1, y);
+            const px0 = x * 16 + (w ? 0 : 4);
+            const py0 = y * 16 + (n ? 0 : 4);
+            const px1 = x * 16 + (e ? 16 : 12);
+            const py1 = y * 16 + (s ? 16 : 12);
+            if (px1 > px0 && py1 > py0) {
+              if (archAge === 2) {
+                // Feudal Cobblestone Pavers
+                for (let sy = py0 + 1; sy < py1 - 1; sy += 5) {
+                  const rowShift = ((sy + y) % 2) * 2;
+                  for (let sx = px0 + 1 + rowShift; sx < px1 - 2; sx += 5) {
+                    tctx.fillStyle = ((sx + sy) % 3 === 0) ? 'rgba(203, 213, 225, 0.58)' : 'rgba(148, 163, 184, 0.54)';
+                    tctx.fillRect(sx, sy, 3, 3);
+                    tctx.fillStyle = 'rgba(51, 65, 85, 0.35)';
+                    tctx.fillRect(sx, sy + 3, 3, 1);
+                  }
+                }
+              } else {
+                // Age 3 & 4: Imperial Sandstone & Slate Flagstones + Golden Curbstones!
+                tctx.fillStyle = archAge >= 4 ? 'rgba(226, 232, 240, 0.68)' : 'rgba(214, 211, 209, 0.66)';
+                tctx.fillRect(px0, py0, px1 - px0, py1 - py0);
+                // Alternating ashlar flagstone mortar grid
+                tctx.fillStyle = 'rgba(71, 85, 105, 0.32)';
+                for (let sy = py0 + 4; sy < py1; sy += 4) tctx.fillRect(px0, sy, px1 - px0, 1);
+                for (let sx = px0 + 4; sx < px1; sx += 6) tctx.fillRect(sx, py0, 1, py1 - py0);
+                // Golden Imperial Curbstones along outer road edges!
+                tctx.fillStyle = archAge >= 4 ? 'rgba(250, 204, 21, 0.85)' : 'rgba(217, 119, 6, 0.78)';
+                if (!n) tctx.fillRect(px0, py0, px1 - px0, 1.5);
+                if (!s) tctx.fillRect(px0, py1 - 1.5, px1 - px0, 1.5);
+                if (!w) tctx.fillRect(px0, py0, 1.5, py1 - py0);
+                if (!e) tctx.fillRect(px1 - 1.5, py0, 1.5, py1 - py0);
+                // Age 4 (Era 6+): Luminous Arcane Cyan Leyline Inlay along avenue center!
+                if (archAge >= 4 && (x + y) % 2 === 0) {
+                  tctx.fillStyle = 'rgba(56, 189, 248, 0.62)';
+                  tctx.fillRect(x * 16 + 7, y * 16 + 7, 2, 2);
+                }
+              }
+            }
+          }
         }
       }
     }
 
-    // Pass 3: Golden Plaza autotiles
+    // Pass 3: Golden Plaza autotiles + Imperial Mosaic Trim in Age 3+
     const isPlaza = (x, y) => x >= 0 && x < MAP_W && y >= 0 && y < MAP_H && grid[y][x] === 2;
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         if (grid[y][x] === 2) {
-          const [pc, prc] = pickAutotile(grid, x, y, isPlaza, 0, 0, null);
+          const [pc, prc] = pickAutotile(grid, x, y, isPlaza, archAge >= 3 ? 11 : 0, 0, null);
           tctx.save();
-          tctx.globalAlpha = 0.88;
+          tctx.globalAlpha = archAge >= 3 ? 0.95 : 0.88;
           tctx.drawImage(IMG.floor, pc * 16, prc * 16, 16, 16, x * 16, y * 16, 16, 16);
+          if (archAge >= 3) {
+            // Subtle marble checkerboard & golden mosaic inlay inside Imperial Plazas
+            if ((x + y) % 2 === 0) {
+              tctx.fillStyle = 'rgba(255, 251, 235, 0.20)';
+              tctx.fillRect(x * 16 + 2, y * 16 + 2, 12, 12);
+            }
+            tctx.strokeStyle = archAge >= 4 ? 'rgba(56, 189, 248, 0.35)' : 'rgba(217, 119, 6, 0.35)';
+            tctx.lineWidth = 1;
+            tctx.strokeRect(x * 16 + 0.5, y * 16 + 0.5, 15, 15);
+          }
           tctx.restore();
         }
       }
     }
 
-    // Pass 4: Autotiled Crystal River, Lagoon & Lakes with closed shorelines (never bleeding off screen!)
+    // Pass 4: Autotiled Crystal River, Lagoon & Lakes with closed shorelines
     const wf = layout.sites?.waterfall || [28, 0];
     const isWater = (x, y) => {
       if (y < 0) return wf[1] === 0 && x >= wf[0] && x <= wf[0] + 2;
@@ -513,7 +622,6 @@
             if (!isWater(x - 1, y + 1)) tctx.drawImage(IMG.water, 0, 138, 6, 6, x * 16, y * 16 + 10, 6, 6);
             if (!isWater(x + 1, y + 1)) tctx.drawImage(IMG.water, 42, 138, 6, 6, x * 16 + 10, y * 16 + 10, 6, 6);
           }
-          // Deterministic lilypads & fish in calm deep water tiles
           if (wc === 1 && wr === 7 && y > 4 && (x * 13 + y * 29 + seedValue) % 19 === 0) {
             tctx.drawImage(IMG.water, 11 * 16, 3 * 16, 16, 16, x * 16, y * 16, 16, 16);
           } else if (wc === 1 && wr === 7 && y > 4 && (x * 23 + y * 17 + seedValue) % 27 === 0) {
@@ -523,28 +631,46 @@
       }
     }
 
-    // Wooden Plank Bridge(s) spanning vertical ('h') or horizontal ('v') river channels
+    // Bridges Evolve by Age: Wooden Plank Bridge (Age 1) -> Carved Stone Arch Bridge (Age 2+) + Imperial Gold Capstones (Age 3+)!
     if (IMG.house.complete && IMG.house.naturalWidth) {
+      const bridgeSy = archAge >= 2 ? 19 * 16 : 15 * 16; // (160, 240) wood vs (160, 304) stone!
       allBridges.forEach(([bx, by, bdir]) => {
+        tctx.save();
         if (bdir === 'v') {
-          tctx.save();
           tctx.translate((bx + 1.5) * 16, (by + 1.5) * 16);
           tctx.rotate(Math.PI / 2);
-          tctx.drawImage(IMG.house, 10 * 16, 15 * 16, 48, 48, -24, -24, 48, 48);
-          tctx.restore();
+          tctx.drawImage(IMG.house, 10 * 16, bridgeSy, 48, 48, -24, -24, 48, 48);
+          if (archAge >= 3) {
+            tctx.fillStyle = '#facc15';
+            [[-22, -22], [18, -22], [-22, 18], [18, 18]].forEach(([cx, cy]) => tctx.fillRect(cx, cy, 4, 4));
+          }
         } else {
-          tctx.drawImage(IMG.house, 10 * 16, 15 * 16, 48, 48, bx * 16, by * 16, 48, 48);
+          const px = bx * 16, py = by * 16;
+          tctx.drawImage(IMG.house, 10 * 16, bridgeSy, 48, 48, px, py, 48, 48);
+          if (archAge >= 3) {
+            tctx.fillStyle = '#facc15';
+            [[px + 2, py + 2], [px + 42, py + 2], [px + 2, py + 42], [px + 42, py + 42]].forEach(([cx, cy]) => tctx.fillRect(cx, cy, 4, 4));
+          }
         }
+        tctx.restore();
       });
     }
 
-    // Wooden Fishing Dock extending onto the lagoon when 'dock' is built!
+    // Fishing Dock Evolves in Age 3+: Stone Harbor Trim & Golden Mooring Bollards!
     if (built.includes('dock') && layout.sites?.dock && IMG.water.complete) {
       const dk = layout.sites.dock;
-      tctx.drawImage(IMG.water, 0, 12 * 16, 32, 32, Math.round(dk[0] * 16), Math.round(dk[1] * 16), 32, 32);
+      const dx = Math.round(dk[0] * 16), dy = Math.round(dk[1] * 16);
+      tctx.drawImage(IMG.water, 0, 12 * 16, 32, 32, dx, dy, 32, 32);
+      if (archAge >= 2) {
+        tctx.fillStyle = archAge >= 3 ? '#facc15' : '#cbd5e1';
+        tctx.fillRect(dx + 2, dy + 2, 4, 4);
+        tctx.fillRect(dx + 26, dy + 2, 4, 4);
+        tctx.fillRect(dx + 2, dy + 26, 4, 4);
+        tctx.fillRect(dx + 26, dy + 26, 4, 4);
+      }
     }
 
-    terrainKey = built.slice().sort().join(',') + '|' + seed + '|' + (layout.mode || '') + '|ready';
+    terrainKey = built.slice().sort().join(',') + '|' + seed + '|' + (layout.mode || '') + '|age' + archAge + '|ready';
   }
 
   function spawnBurst(px, py, kind, count = 6) {
@@ -597,10 +723,11 @@
     return list;
   }
 
-  function drawWaterAndGroundFX(t, built, cropStage, layout) {
+  function drawWaterAndGroundFX(t, dt, built, cropStage, layout) {
     const seed = String(snapshot?.world?.seed || '');
-    const wantKey = built.slice().sort().join(',') + '|' + seed + '|' + (layout.mode || '') + '|ready';
-    if (terrainKey !== wantKey) buildTerrain(built, layout);
+    const archAge = getArchAge(snapshot?.state?.era?.tier || 1);
+    const wantKey = built.slice().sort().join(',') + '|' + seed + '|' + (layout.mode || '') + '|age' + archAge + '|ready';
+    if (terrainKey !== wantKey) buildTerrain(built, layout, archAge);
     bctx.drawImage(terrainBuf, 0, 0);
 
     const sites = layout.sites || {};
@@ -645,24 +772,183 @@
       bctx.drawImage(IMG.water, 26 * 16, 0, 32, 16, bxPx, byPx, 32, 16);
     }
 
-    // Plaza stone firepit & crackling flames
-    const cf = sites.campfire || [19.5, 10.3];
-    bctx.fillStyle = '#57534e';
-    bctx.beginPath();
-    bctx.ellipse(cf[0] * TILE, cf[1] * TILE, 7, 4.5, 0, 0, Math.PI * 2);
-    bctx.fill();
-    bctx.fillStyle = '#292524';
-    bctx.beginPath();
-    bctx.ellipse(cf[0] * TILE, cf[1] * TILE, 4.5, 2.8, 0, 0, Math.PI * 2);
-    bctx.fill();
-    if (IMG.fire.complete && IMG.fire.naturalWidth) {
-      const ff = Math.floor(t * 12) % 8;
-      bctx.drawImage(IMG.fire, ff * 8, 0, 8, 12, Math.round(cf[0] * TILE - 4), Math.round(cf[1] * TILE - 10), 8, 12);
+    // ANNO 1800 / AoE ROYAL MERCHANT TRADE CARAVEL sailing across the largest lake/lagoon once Dock + Market are built!
+    tradeShip.active = false;
+    if (built.includes('dock') && built.includes('market') && (layout.water_rects || []).length) {
+      const bigLake = (layout.water_rects || []).reduce((best, r) => {
+        const area = (r[2] - r[0]) * (r[3] - r[1]);
+        const bArea = (best[2] - best[0]) * (best[3] - best[1]);
+        return area > bArea ? r : best;
+      }, layout.water_rects[0]);
+      const spanW = bigLake[2] - bigLake[0];
+      const spanH = bigLake[3] - bigLake[1];
+      if (spanW >= 6 && spanH >= 5) {
+        if (tradeShip.pause > 0) {
+          tradeShip.pause -= dt;
+        } else {
+          tradeShip.u += tradeShip.dir * dt * 0.055;
+          if (tradeShip.u >= 1) {
+            tradeShip.u = 1;
+            tradeShip.dir = -1;
+            tradeShip.pause = 2.4;
+            const sx = (bigLake[0] + 2.4 + (spanW - 4.8) * tradeShip.u) * TILE;
+            const sy = ((bigLake[1] + bigLake[3]) * 0.5 - 0.6) * TILE;
+            spawnBurst(sx, sy - 8, 'coin', 6);
+          } else if (tradeShip.u <= 0) {
+            tradeShip.u = 0;
+            tradeShip.dir = 1;
+            tradeShip.pause = 2.0;
+          }
+        }
+        const shipX = Math.round((bigLake[0] + 2.4 + (spanW - 4.8) * tradeShip.u) * TILE);
+        const shipY = Math.round(((bigLake[1] + bigLake[3]) * 0.5 - 0.8) * TILE + Math.sin(t * 2.4) * 1.6);
+        tradeShip.px = shipX;
+        tradeShip.py = shipY;
+        tradeShip.active = true;
+        bctx.save();
+        // Foaming water wake & reflection
+        bctx.strokeStyle = 'rgba(224, 242, 254, 0.52)';
+        bctx.lineWidth = 1.1;
+        bctx.beginPath();
+        bctx.ellipse(shipX - tradeShip.dir * 6, shipY + 7, 18 + Math.sin(t * 5) * 2, 5, 0, 0, Math.PI * 2);
+        bctx.stroke();
+
+        bctx.translate(shipX, shipY);
+        bctx.scale(tradeShip.dir, 1);
+        // Carved Oak & Gold Merchant Caravel Hull
+        bctx.fillStyle = '#451a03';
+        bctx.beginPath();
+        bctx.moveTo(-15, 1);
+        bctx.lineTo(16, 1);
+        bctx.lineTo(12, 7);
+        bctx.lineTo(-12, 7);
+        bctx.closePath();
+        bctx.fill();
+        bctx.fillStyle = '#92400e';
+        bctx.fillRect(-13, 1, 26, 3);
+        // Royal 24K Gold Hull Trim & Stern Castle
+        bctx.fillStyle = '#facc15';
+        bctx.fillRect(-14, 2, 28, 1);
+        bctx.fillStyle = '#78350f';
+        bctx.fillRect(-15, -3, 8, 5);
+        bctx.fillStyle = '#fde047';
+        bctx.fillRect(-14, -2, 2, 2);
+        // Cargo Chest on deck
+        bctx.fillStyle = '#d97706';
+        bctx.fillRect(3, -2, 6, 3);
+        bctx.fillStyle = '#fef08a';
+        bctx.fillRect(5, -1, 2, 1);
+        // Tall Wooden Mast, Billowing White-and-Gold Royal Sail & Fluttering Pennant!
+        bctx.fillStyle = '#78350f';
+        bctx.fillRect(-1, -18, 2, 20);
+        const billow = Math.sin(t * 3.2) * 1.5;
+        bctx.fillStyle = '#fffbeb';
+        bctx.beginPath();
+        bctx.moveTo(-7, -15);
+        bctx.quadraticCurveTo(5 + billow, -10, -7, -4);
+        bctx.lineTo(6 + billow, -4);
+        bctx.quadraticCurveTo(10 + billow, -10, 6 + billow, -15);
+        bctx.closePath();
+        bctx.fill();
+        // Golden Royal Crest Stripe on Sail
+        bctx.fillStyle = archAge >= 4 ? '#38bdf8' : '#f59e0b';
+        bctx.fillRect(Math.round(-2 + billow * 0.5), -11, 6, 3);
+        // Red-Gold Masthead Pennant
+        bctx.fillStyle = '#ef4444';
+        bctx.fillRect(-7 - Math.round(Math.abs(billow)), -18, 7, 2.5);
+        bctx.fillStyle = '#facc15';
+        bctx.fillRect(-2, -19, 3, 2);
+        bctx.restore();
+      }
     }
 
-    // Huerto tilled soil beds & live multi-stage growing crops
+    // Plaza Centerpiece Evolves Across Ages: Campfire (Age 1) -> Stone Hearth (Age 2) -> Grand Sparkling Marble Fountain (Age 3+)!
+    const cf = sites.campfire || [19.5, 10.3];
+    const cfx = Math.round(cf[0] * TILE), cfy = Math.round(cf[1] * TILE);
+    if (archAge <= 2) {
+      if (archAge === 2) {
+        bctx.fillStyle = '#94a3b8';
+        bctx.beginPath();
+        bctx.ellipse(cfx, cfy, 10, 6.5, 0, 0, Math.PI * 2);
+        bctx.fill();
+      }
+      bctx.fillStyle = '#57534e';
+      bctx.beginPath();
+      bctx.ellipse(cfx, cfy, 7, 4.5, 0, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.fillStyle = '#292524';
+      bctx.beginPath();
+      bctx.ellipse(cfx, cfy, 4.5, 2.8, 0, 0, Math.PI * 2);
+      bctx.fill();
+      if (IMG.fire.complete && IMG.fire.naturalWidth) {
+        const ff = Math.floor(t * 12) % 8;
+        bctx.drawImage(IMG.fire, ff * 8, 0, 8, 12, cfx - 4, cfy - 10, 8, 12);
+      }
+    } else {
+      // Age 3 & 4: Grand 2-Tier Sparkling Imperial Marble Fountain!
+      bctx.save();
+      // Carved octagonal marble outer rim + gold trim
+      bctx.fillStyle = '#64748b';
+      bctx.beginPath();
+      bctx.ellipse(cfx, cfy + 1, 14, 8.5, 0, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.fillStyle = '#f1f5f9';
+      bctx.beginPath();
+      bctx.ellipse(cfx, cfy, 13, 7.5, 0, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.strokeStyle = '#facc15';
+      bctx.lineWidth = 1;
+      bctx.stroke();
+      // Shimmering sapphire fountain pool
+      bctx.fillStyle = '#0ea5e9';
+      bctx.beginPath();
+      bctx.ellipse(cfx, cfy, 10.5, 5.5, 0, 0, Math.PI * 2);
+      bctx.fill();
+      const ripR = 3 + ((t * 7) % 6.5);
+      bctx.strokeStyle = 'rgba(224, 242, 254, 0.75)';
+      bctx.beginPath();
+      bctx.ellipse(cfx, cfy, ripR, ripR * 0.5, 0, 0, Math.PI * 2);
+      bctx.stroke();
+      // Central marble pedestal, upper golden chalice & animated cascading water jets!
+      bctx.fillStyle = '#e2e8f0';
+      bctx.fillRect(cfx - 2, cfy - 9, 4, 9);
+      bctx.fillStyle = '#facc15';
+      bctx.fillRect(cfx - 5, cfy - 10, 10, 2.5);
+      bctx.fillStyle = '#bae6fd';
+      const jetH = 4 + Math.sin(t * 10) * 1.5;
+      bctx.fillRect(cfx - 1, Math.round(cfy - 10 - jetH), 2, Math.round(jetH));
+      for (let ji = 0; ji < 4; ji++) {
+        const dropU = (t * 2.8 + ji * 0.25) % 1;
+        const side = ji % 2 === 0 ? -1 : 1;
+        const jx = cfx + side * (2 + dropU * 6.5);
+        const jy = cfy - 11 - Math.sin(dropU * Math.PI) * 3.5 + dropU * 10;
+        bctx.fillStyle = '#e0f2fe';
+        bctx.fillRect(Math.round(jx), Math.round(jy), 1.5, 1.5);
+      }
+      if (archAge >= 4) {
+        // Age 4: Levitating Solar-Arcane Halo Ring above the Plaza Fountain!
+        bctx.strokeStyle = `rgba(103, 232, 249, ${0.65 + 0.3 * Math.sin(t * 4)})`;
+        bctx.beginPath();
+        bctx.ellipse(cfx, cfy - 15, 6, 2.2, 0, 0, Math.PI * 2);
+        bctx.stroke();
+      }
+      bctx.restore();
+    }
+
+    // Huerto tilled soil beds & live multi-stage growing crops (+ Stone Masonry Retaining Wall in Age 2+!)
     if (built.includes('farm') && sites.farm) {
       const fx = sites.farm[0], fy = sites.farm[1];
+      if (archAge >= 2) {
+        bctx.fillStyle = archAge >= 3 ? '#cbd5e1' : '#94a3b8';
+        bctx.beginPath();
+        bctx.roundRect(fx * TILE - 2, fy * TILE - 2, 5.4 * TILE + 4, 3.3 * TILE + 4, 6);
+        bctx.fill();
+        if (archAge >= 3) {
+          bctx.strokeStyle = '#d97706';
+          bctx.lineWidth = 1;
+          bctx.stroke();
+        }
+      }
       bctx.fillStyle = '#5c3d24';
       bctx.beginPath();
       bctx.roundRect(fx * TILE, fy * TILE, 5.4 * TILE, 3.3 * TILE, 5);
@@ -746,7 +1032,30 @@
     const sites = layout.sites || {};
     const treeMix = layout.tree_mix || [48, 48, 0, 144];
     const eraTier = state.era?.tier || 1;
+    const archAge = getArchAge(eraTier);
     const list = [];
+
+    // Helper: draw crisp pixel-art Golden Roof Ridge & Imperial Finials on evolved buildings (Age 3+)
+    const drawImperialRoofCrest = (px, py, wPx, color = '#facc15', arcane = false) => {
+      bctx.save();
+      bctx.fillStyle = '#78350f';
+      bctx.fillRect(px + 6, py - 1, wPx - 12, 3);
+      bctx.fillStyle = color;
+      bctx.fillRect(px + 7, py - 1, wPx - 14, 2);
+      // Left, Center & Right Golden Spire Finials
+      [px + 6, px + Math.round(wPx / 2) - 1, px + wPx - 8].forEach((fx, i) => {
+        bctx.fillStyle = '#b45309';
+        bctx.fillRect(fx, py - (i === 1 ? 6 : 4), 3, i === 1 ? 6 : 4);
+        bctx.fillStyle = '#fef08a';
+        bctx.fillRect(fx + 0.5, py - (i === 1 ? 6 : 4), 2, 2);
+      });
+      if (arcane) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 4.2 + px * 0.05);
+        bctx.fillStyle = `rgba(56, 189, 248, ${0.55 + 0.4 * pulse})`;
+        bctx.fillRect(px + Math.round(wPx / 2) - 1, py - 10, 3, 3);
+      }
+      bctx.restore();
+    };
 
     const addSprite = (imgKey, sx, sy, sw, sh, tx, ty, sortOffset = sh, extraDraw = null) => {
       const img = IMG[imgKey];
@@ -915,27 +1224,68 @@
       });
     }
 
-    // 3. Starting Homestead (house1), Bread Oven, Picnic Table, Lumber Stack
+    // 3. Starting Homestead (house1) & Bakery (oven) — AGE OF EMPIRES ARCHITECTURAL EVOLUTION!
+    // Age 1: Thatch Cottage (0,0) + Clay Oven | Age 2: Timber Villa (128,0) + Stone Chimney Oven | Age 3+: 2-Story Noble Manor Keep (464,0,64,64) + Imperial Banners & Finials!
     const h1 = sites.house1 || [11, 3];
     const ov = sites.oven || [15.2, 3.8];
     const tb = sites.table || [14.8, 5.8];
-    addSprite('house', 0, 0, 64, 48, h1[0], h1[1]);
-    addSprite('house', 464, 176, 32, 32, ov[0], ov[1]);
+    list.push({
+      sortY: (h1[1] + 3.0) * TILE,
+      draw: () => {
+        const hx = Math.round(h1[0] * TILE), hy = Math.round(h1[1] * TILE);
+        if (!IMG.house.complete || !IMG.house.naturalWidth) return;
+        if (archAge >= 3) {
+          // Stone courtyard foundation apron
+          bctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+          bctx.fillRect(hx - 4, hy + 38, 72, 13);
+          // 2-Story Noble Manor Keep (64x64 aligned to 48px base footprint via hy - 16)
+          bctx.drawImage(IMG.house, 464, 0, 64, 64, hx, hy - 16, 64, 64);
+          drawImperialRoofCrest(hx + 2, hy - 15, 60, '#facc15', archAge >= 4);
+          // Royal Heraldic Clan Banner flanking Manor doorway
+          bctx.drawImage(IMG.house, 448, 320, 16, 32, hx - 12, hy + 18, 13, 26);
+        } else if (archAge === 2) {
+          bctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+          bctx.fillRect(hx - 2, hy + 40, 68, 10);
+          bctx.drawImage(IMG.house, 128, 0, 64, 48, hx, hy, 64, 48);
+          if (IMG.nature.complete && IMG.nature.naturalWidth) {
+            bctx.drawImage(IMG.nature, 48, 160, 16, 16, hx + 48, hy + 34, 12, 12);
+          }
+        } else {
+          bctx.drawImage(IMG.house, 0, 0, 64, 48, hx, hy, 64, 48);
+        }
+      },
+    });
+    if (archAge >= 2) {
+      // Upgraded Stone Masonry Bakery Chimney (496, 208, 32, 48) aligned to same base!
+      addSprite('house', 496, 208, 32, 48, ov[0], ov[1] - 1.0, 48);
+    } else {
+      addSprite('house', 464, 176, 32, 32, ov[0], ov[1]);
+    }
     addSprite('element', 176, 16, 48, 16, tb[0], tb[1], 14);
     addSprite('element', 192, 0, 16, 16, h1[0] - 1.0, h1[1] + 1.2);
     addSprite('element', 0, 112, 16, 32, h1[0] - 0.7, h1[1] + 0.4);
     if ((state.resources?.wood || 0) >= 4) {
       addSprite('house', 496, 256, 32, 48, h1[0] - 2.2, h1[1]);
     }
-    // Royal Era IV/V waving flag on Main Homestead!
-    if (eraTier >= 4 && IMG.flagYellow.complete) {
+    if (archAge >= 3 && IMG.flagYellow.complete) {
       list.push({
-        sortY: (h1[1] + 3) * TILE,
+        sortY: (h1[1] + 3.1) * TILE,
         draw: () => {
           const ff = Math.floor(t * 7) % 4;
-          bctx.drawImage(IMG.flagYellow, ff * 16, 0, 16, 16, Math.round((h1[0] + 3.6) * TILE), Math.round((h1[1] - 0.5) * TILE), 16, 16);
+          bctx.drawImage(IMG.flagYellow, ff * 16, 0, 16, 16, Math.round((h1[0] + 3.7) * TILE), Math.round((h1[1] - 1.3) * TILE), 16, 16);
         },
       });
+    }
+    // Imperial Plaza Armored Golden Knight Statues & Bridge Heraldic Banners (Age 3+)!
+    if (archAge >= 3 && sites.plaza_rect && IMG.house.complete) {
+      const pr = sites.plaza_rect;
+      addSprite('house', 80, 272, 32, 32, pr[0] - 0.6, pr[1] - 0.8, 28);
+      addSprite('house', 80, 272, 32, 32, pr[2] + 0.1, pr[1] - 0.8, 28);
+    }
+    if (archAge >= 3 && sites.bridge && IMG.house.complete) {
+      const br = sites.bridge;
+      addSprite('house', 368, 320, 16, 32, br[0] - 0.6, br[1] - 1.1, 28);
+      addSprite('house', 448, 320, 16, 32, br[0] + 2.7, br[1] - 1.1, 28);
     }
 
     // 4. Granite & Crystal Quarry
@@ -971,20 +1321,45 @@
 
     if (built.includes('market') && sites.market) {
       const mk = sites.market;
-      addSprite('house', 256, 256, 48, 32, mk[0], mk[1]);
-      addSprite('house', 304, 256, 48, 32, mk[0] + 3.4, mk[1]);
+      addSprite('house', 256, 256, 48, 32, mk[0], mk[1], 32, () => {
+        if (archAge >= 3) drawImperialRoofCrest(Math.round(mk[0] * TILE), Math.round(mk[1] * TILE), 48, '#facc15', archAge >= 4);
+      });
+      addSprite('house', 304, 256, 48, 32, mk[0] + 3.4, mk[1], 32, () => {
+        if (archAge >= 3) drawImperialRoofCrest(Math.round((mk[0] + 3.4) * TILE), Math.round(mk[1] * TILE), 48, '#facc15', archAge >= 4);
+      });
       addSprite('house', 256, 224, 48, 32, mk[0], mk[1] + 1.7, 24);
       addSprite('house', 304, 224, 48, 32, mk[0] + 3.4, mk[1] + 1.7, 24);
-      addSprite('house', 352, 320, 16, 32, mk[0] - 1.0, mk[1]);
-      addSprite('house', 368, 320, 16, 32, mk[0] + 6.5, mk[1]);
+      addSprite('house', archAge >= 3 ? 448 : 352, 320, 16, 32, mk[0] - 1.0, mk[1]);
+      addSprite('house', archAge >= 3 ? 400 : 368, 320, 16, 32, mk[0] + 6.5, mk[1]);
       if (eraTier >= 3 && IMG.chest.complete) {
-        addSprite('chest', 0, 0, 16, 14, mk[0] + 2.8, mk[1] + 2.2, 14);
+        addSprite('chest', 0, 0, 16, 14, mk[0] + 2.8, mk[1] + 2.2, 14, () => {
+          if (archAge >= 3) {
+            // Gleaming stacked 24K Gold Coins beside Royal Bazaar chest!
+            const gx = Math.round((mk[0] + 3.95) * TILE), gy = Math.round((mk[1] + 2.75) * TILE);
+            drawPixelGoldCoin(bctx, gx, gy, 3.2, 0);
+            drawPixelGoldCoin(bctx, gx + 4, gy + 1, 3.2, 0.5);
+          }
+        });
+      }
+      if (archAge >= 3 && IMG.flagYellow.complete) {
+        list.push({
+          sortY: (mk[1] + 2.1) * TILE,
+          draw: () => bctx.drawImage(IMG.flagYellow, (Math.floor(t * 7.5) % 4) * 16, 0, 16, 16, Math.round((mk[0] + 2.8) * TILE), Math.round((mk[1] - 0.8) * TILE), 16, 16),
+        });
       }
     }
 
     if (built.includes('house2') && sites.house2) {
       const h2 = sites.house2;
-      addSprite('house', 192, 0, 64, 48, h2[0], h2[1]);
+      addSprite('house', 192, 0, 64, 48, h2[0], h2[1], 48, () => {
+        if (archAge >= 3) {
+          const hx = Math.round(h2[0] * TILE), hy = Math.round(h2[1] * TILE);
+          drawImperialRoofCrest(hx + 2, hy + 1, 60, '#fde047', archAge >= 4);
+          if (IMG.house.complete) {
+            bctx.drawImage(IMG.house, 368, 320, 16, 32, hx + 62, hy + 18, 12, 24);
+          }
+        }
+      });
       addSprite('element', 224, 32, 32, 32, h2[0] + 4.1, h2[1] + 0.8);
       addSprite('element', 0, 112, 16, 32, h2[0] - 0.7, h2[1] + 0.6);
     }
@@ -994,12 +1369,21 @@
       list.push({
         sortY: (wm[1] + 4) * TILE,
         draw: () => {
+          const wx = Math.round(wm[0] * TILE), wy = Math.round(wm[1] * TILE);
+          if (archAge >= 2) {
+            bctx.fillStyle = archAge >= 3 ? 'rgba(203, 213, 225, 0.65)' : 'rgba(148, 163, 184, 0.5)';
+            bctx.fillRect(wx - 3, wy + 52, 54, 13);
+          }
           if (IMG.house.complete && IMG.house.naturalWidth) {
-            bctx.drawImage(IMG.house, 464, 64, 48, 64, Math.round(wm[0] * TILE), Math.round(wm[1] * TILE), 48, 64);
+            bctx.drawImage(IMG.house, 464, 64, 48, 64, wx, wy, 48, 64);
           }
           if (IMG.windmill.complete && IMG.windmill.naturalWidth) {
             const wf = Math.floor(t * 5.5) % 4;
-            bctx.drawImage(IMG.windmill, wf * 64, 0, 64, 64, Math.round(wm[0] * TILE - 8), Math.round(wm[1] * TILE - 12), 64, 64);
+            bctx.drawImage(IMG.windmill, wf * 64, 0, 64, 64, wx - 8, wy - 12, 64, 64);
+          }
+          if (archAge >= 3) {
+            // Golden Imperial Hub Medallion on Windmill Rotor!
+            drawPixelGoldCoin(bctx, wx + 24, wy + 20, 3.2, 0);
           }
         },
       });
@@ -1009,7 +1393,22 @@
     if (built.includes('workshop') && sites.workshop) {
       const ws = sites.workshop;
       const wmill = sites.watermill || [ws[0] + 4.0, ws[1] + 0.8];
-      addSprite('house', 304, 0, 64, 48, ws[0], ws[1]);
+      addSprite('house', 304, 0, 64, 48, ws[0], ws[1], 48, () => {
+        if (archAge >= 3) {
+          const sx = Math.round(ws[0] * TILE), sy = Math.round(ws[1] * TILE);
+          drawImperialRoofCrest(sx + 2, sy + 1, 60, '#f59e0b', archAge >= 4);
+        }
+      });
+      if (archAge >= 2) {
+        // Upgraded Stone Blast-Furnace Forge beside the Smithy with glowing embers!
+        addSprite('house', 464, 208, 32, 32, ws[0] - 1.7, ws[1] + 1.0, 32, () => {
+          const fx = Math.round((ws[0] - 1.7) * TILE) + 14, fy = Math.round((ws[1] + 1.0) * TILE) + 20;
+          if (IMG.fire.complete && IMG.fire.naturalWidth) {
+            const ff = Math.floor(t * 14) % 8;
+            bctx.drawImage(IMG.fire, ff * 8, 0, 8, 12, fx - 3, fy - 5, 6, 8);
+          }
+        });
+      }
       list.push({
         sortY: (wmill[1] + 2.3) * TILE,
         draw: () => {
@@ -1019,18 +1418,39 @@
           }
         },
       });
-      getLanternPositions(layout, built).forEach(([ltx, lty]) => {
+      // Streetlamps Evolve: Wood Post (Age 1-2) -> Wrought-Iron & Golden Brass (Age 3) -> Levitating Crystal Orb Lamp (Age 4)!
+      getLanternPositions(layout, built).forEach(([ltx, lty], lIdx) => {
         list.push({
           sortY: (lty + 0.8) * TILE,
           draw: () => {
             const lx = Math.round(ltx * TILE), ly = Math.round(lty * TILE);
-            bctx.fillStyle = '#451a03';
-            bctx.fillRect(lx + 7, ly + 4, 2, 10);
-            bctx.fillStyle = '#78350f';
-            bctx.fillRect(lx + 5, ly + 2, 6, 3);
             const isNight = state.hour >= 19.2 || state.hour < 6.3;
-            bctx.fillStyle = isNight ? '#fef08a' : '#cbd5e1';
-            bctx.fillRect(lx + 6, ly + 4, 4, 4);
+            if (archAge >= 4) {
+              bctx.fillStyle = '#334155';
+              bctx.fillRect(lx + 6, ly + 8, 4, 7);
+              bctx.fillStyle = '#facc15';
+              bctx.fillRect(lx + 5, ly + 7, 6, 2);
+              const bob = Math.round(Math.sin(t * 4 + lIdx) * 1.2);
+              bctx.fillStyle = isNight ? '#67e8f9' : '#c084fc';
+              bctx.fillRect(lx + 6, ly + 1 + bob, 4, 5);
+              bctx.fillStyle = '#ffffff';
+              bctx.fillRect(lx + 7, ly + 2 + bob, 2, 2);
+            } else if (archAge === 3) {
+              bctx.fillStyle = '#1e293b';
+              bctx.fillRect(lx + 7, ly + 4, 2, 11);
+              bctx.fillStyle = '#facc15';
+              bctx.fillRect(lx + 4, ly + 1, 8, 2.5);
+              bctx.fillRect(lx + 6, ly + 14, 4, 2);
+              bctx.fillStyle = isNight ? '#fde047' : '#fef3c7';
+              bctx.fillRect(lx + 5.5, ly + 3.5, 5, 4.5);
+            } else {
+              bctx.fillStyle = '#451a03';
+              bctx.fillRect(lx + 7, ly + 4, 2, 10);
+              bctx.fillStyle = '#78350f';
+              bctx.fillRect(lx + 5, ly + 2, 6, 3);
+              bctx.fillStyle = isNight ? '#fef08a' : '#cbd5e1';
+              bctx.fillRect(lx + 6, ly + 4, 4, 4);
+            }
           },
         });
       });
@@ -1042,8 +1462,24 @@
         sortY: (tw[1] + 5) * TILE,
         draw: () => {
           const txPx = Math.round(tw[0] * TILE), tyPx = Math.round(tw[1] * TILE);
+          if (archAge >= 2 && IMG.towers.complete && IMG.towers.naturalWidth) {
+            // Stone / White-Marble Castle Turret Bastion reinforcing the Watchtower base!
+            const bastionX = archAge >= 3 ? 192 : 96;
+            bctx.drawImage(IMG.towers, bastionX, 64, 32, 32, txPx - 14, tyPx + 46, 28, 28);
+          }
           if (IMG.house.complete && IMG.house.naturalWidth) {
             bctx.drawImage(IMG.house, 256, 96, 48, 80, txPx, tyPx, 48, 80);
+          }
+          if (archAge >= 3) {
+            bctx.fillStyle = '#facc15';
+            bctx.fillRect(txPx + 4, tyPx + 22, 40, 2.5);
+            if (archAge >= 4) {
+              bctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+              bctx.lineWidth = 1.2;
+              bctx.beginPath();
+              bctx.ellipse(txPx + 24, tyPx + 4, 15, 5, 0, t * 2, t * 2 + Math.PI * 1.4);
+              bctx.stroke();
+            }
           }
           if (IMG.towers.complete && IMG.towers.naturalWidth) {
             const hover = Math.round(Math.sin(t * 3.2) * 2);
@@ -1054,6 +1490,35 @@
             bctx.drawImage(IMG.flagBlue, ff * 16, 0, 16, 16, txPx + 34, tyPx - 4, 16, 16);
           }
         },
+      });
+    }
+
+    // PERIMETER CASTLE WATCH-TURRETS (Age 3+: Crenellated Castle Guard Turrets defending the City Gates!)
+    if (archAge >= 3 && IMG.towers.complete && IMG.towers.naturalWidth) {
+      const turretSpots = [];
+      if (sites.plaza_rect) {
+        turretSpots.push([sites.plaza_rect[0] - 2.6, sites.plaza_rect[3] - 0.6]);
+      }
+      if (built.includes('east_village') && sites.east_village) {
+        turretSpots.push([sites.east_village[0] - 2.0, sites.east_village[1] + 1.4]);
+      }
+      if (built.includes('south_village') && sites.south_village) {
+        turretSpots.push([sites.south_village[0] - 2.0, sites.south_village[1] + 1.4]);
+      }
+      turretSpots.forEach(([ttx, tty]) => {
+        list.push({
+          sortY: (tty + 2.0) * TILE,
+          draw: () => {
+            const px = Math.round(ttx * TILE), py = Math.round(tty * TILE);
+            const sx = archAge >= 4 ? 288 : 192;
+            const sy = archAge >= 4 ? 32 : 0;
+            bctx.drawImage(IMG.towers, sx, sy, 32, 32, px, py, 30, 30);
+            if (IMG.fire.complete && IMG.fire.naturalWidth && archAge === 3) {
+              const ff = Math.floor(t * 11) % 8;
+              bctx.drawImage(IMG.fire, ff * 8, 0, 8, 12, px + 11, py - 4, 7, 9);
+            }
+          },
+        });
       });
     }
 
@@ -1372,7 +1837,6 @@
           const qx = Math.round(q.tx * TILE), qy = Math.round(q.ty * TILE);
           const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
           bctx.save();
-          // Pulsing RPG ground target rings
           bctx.strokeStyle = q.elite
             ? `rgba(251, 191, 36, ${0.55 + 0.35 * pulse})`
             : `rgba(52, 211, 153, ${0.5 + 0.35 * pulse})`;
@@ -1381,14 +1845,12 @@
           bctx.ellipse(qx, qy + 4, 14 + pulse * 4, 6 + pulse * 1.8, 0, 0, Math.PI * 2);
           bctx.stroke();
 
-          // Translucent vertical adventure beacon column
           const colGrad = bctx.createLinearGradient(qx, qy + 4, qx, qy - 54);
           colGrad.addColorStop(0, q.elite ? 'rgba(251, 191, 36, 0.32)' : 'rgba(52, 211, 153, 0.28)');
           colGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
           bctx.fillStyle = colGrad;
           bctx.fillRect(qx - 5, qy - 54, 10, 58);
 
-          // Progress arc when heroes have partially solved multi-step quest
           if (q.steps_done > 0 && q.steps_needed > 1) {
             bctx.strokeStyle = '#fde047';
             bctx.lineWidth = 2;
@@ -1400,6 +1862,174 @@
         },
       });
     });
+
+    // FLOATING LEGENDARY RELIC PEDESTALS displayed around the Wonder / Central Plaza!
+    const unlockedRelics = state.unlocked_relics || [];
+    if (unlockedRelics.length > 0) {
+      const relicCenter = (built.includes('wonder') && sites.wonder)
+        ? [sites.wonder[0] + 2.0, sites.wonder[1] + 3.8]
+        : (layout.tile_nodes?.hub || [19.5, 10.8]);
+      unlockedRelics.slice(0, 8).forEach((rid, rIdx) => {
+        const ang = (rIdx / Math.max(3, unlockedRelics.length)) * Math.PI * 2;
+        const rxT = relicCenter[0] + Math.cos(ang) * 2.5;
+        const ryT = relicCenter[1] + Math.sin(ang) * 1.15;
+        list.push({
+          sortY: ryT * TILE + 4,
+          draw: () => {
+            const px = Math.round(rxT * TILE), py = Math.round(ryT * TILE);
+            const bob = Math.sin(t * 3.2 + rIdx) * 2;
+            bctx.save();
+            bctx.fillStyle = '#475569';
+            bctx.fillRect(px - 3, py, 6, 5);
+            bctx.fillStyle = '#cbd5e1';
+            bctx.fillRect(px - 4, py - 1, 8, 2);
+            drawPixelGoldCoin(bctx, px, py - 5 + bob, 3.0, t * 2.5 + rIdx);
+            bctx.restore();
+          },
+        });
+      });
+    }
+
+    // EPIC COOPERATIVE WORLD BOSS ENCOUNTER ON THE FRONTIER (Crystal Dragon, Runic Colossus, Sea Leviathan, Solar Phoenix!)
+    const wb = state.world_boss;
+    if (wb && wb.hp > 0) {
+      lastBossPos = { x: wb.tx * TILE, y: wb.ty * TILE };
+      list.push({
+        sortY: (wb.ty + 0.8) * TILE,
+        draw: () => {
+          const bx = Math.round(wb.tx * TILE), by = Math.round(wb.ty * TILE);
+          const pulse = 0.5 + 0.5 * Math.sin(t * 5.2);
+          const hover = Math.round(Math.sin(t * 3.6) * 3.5);
+          bctx.save();
+
+          // Dramatic Boss Raid Arena Ring & Shadow
+          bctx.strokeStyle = `rgba(244, 63, 94, ${0.55 + 0.4 * pulse})`;
+          bctx.lineWidth = 2;
+          bctx.beginPath();
+          bctx.ellipse(bx, by + 5, 22 + pulse * 4, 9 + pulse * 2, 0, 0, Math.PI * 2);
+          bctx.stroke();
+          bctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+          bctx.beginPath();
+          bctx.ellipse(bx, by + 5, 16, 6, 0, 0, Math.PI * 2);
+          bctx.fill();
+
+          if (wb.kind === 'runic_colossus') {
+            // Towering Ancient Cyclops Stone Colossus + Levitating Runic Stone Fists!
+            if (IMG.house.complete && IMG.house.naturalWidth) {
+              bctx.drawImage(IMG.house, 16, 240, 32, 48, bx - 17, by - 46 + Math.round(hover * 0.4), 34, 50);
+            }
+            const fistL = Math.round(Math.sin(t * 4.5) * 4);
+            const fistR = Math.round(Math.cos(t * 4.5) * 4);
+            bctx.fillStyle = '#475569';
+            bctx.fillRect(bx - 25, by - 24 + fistL, 9, 10);
+            bctx.fillRect(bx + 16, by - 24 + fistR, 9, 10);
+            bctx.fillStyle = '#38bdf8';
+            bctx.fillRect(bx - 22, by - 21 + fistL, 3, 4);
+            bctx.fillRect(bx + 19, by - 21 + fistR, 3, 4);
+            // Glowing Cyclops Rune Eye
+            bctx.fillStyle = '#67e8f9';
+            bctx.fillRect(bx - 2, by - 31 + Math.round(hover * 0.4), 4, 3);
+          } else if (wb.kind === 'abyssal_leviathan') {
+            // Coiled Emerald-and-Gold Mythic Sea Dragon Leviathan!
+            for (let si = 3; si >= 0; si--) {
+              const sx = bx + Math.round(Math.sin(t * 4 + si * 0.9) * (6 + si * 2));
+              const sy = by - 6 - si * 7 + Math.round(hover * 0.5);
+              bctx.fillStyle = '#064e3b';
+              bctx.beginPath();
+              bctx.arc(sx, sy, 8 - si * 0.8, 0, Math.PI * 2);
+              bctx.fill();
+              bctx.fillStyle = si % 2 === 0 ? '#10b981' : '#34d399';
+              bctx.beginPath();
+              bctx.arc(sx, sy - 1, 6.5 - si * 0.7, 0, Math.PI * 2);
+              bctx.fill();
+              bctx.fillStyle = '#facc15';
+              bctx.fillRect(sx - 2, sy - 8 + si, 4, 3);
+            }
+            // Crowned Leviathan Head & Glowing Golden Eyes
+            const hx = bx + Math.round(Math.sin(t * 4) * 4), hy = by - 34 + Math.round(hover * 0.5);
+            bctx.fillStyle = '#059669';
+            bctx.fillRect(hx - 8, hy - 5, 16, 11);
+            bctx.fillStyle = '#facc15';
+            bctx.fillRect(hx - 6, hy - 9, 3, 4);
+            bctx.fillRect(hx - 1, hy - 11, 3, 6);
+            bctx.fillRect(hx + 4, hy - 9, 3, 4);
+            bctx.fillStyle = '#fef08a';
+            bctx.fillRect(hx - 5, hy - 2, 3, 2);
+            bctx.fillRect(hx + 2, hy - 2, 3, 2);
+          } else {
+            // Crystal Elder Dragon ('crystal_dragon') or Blazing Solar Phoenix ('astral_phoenix') with Dynamic Flapping Wings!
+            const isPhoenix = wb.kind === 'astral_phoenix';
+            const cDark = isPhoenix ? '#7c2d12' : '#881337';
+            const cMain = isPhoenix ? '#f59e0b' : '#e11d48';
+            const cAccent = isPhoenix ? '#fef08a' : '#facc15';
+            const cGlow = isPhoenix ? '#38bdf8' : '#f0abfc';
+            const wingY = Math.round(Math.sin(t * 8.5) * 9);
+            const dy = by - 22 + hover;
+
+            // Flapping Left & Right Pixel Wings
+            [-1, 1].forEach(side => {
+              bctx.fillStyle = cDark;
+              bctx.beginPath();
+              bctx.moveTo(bx + side * 6, dy - 4);
+              bctx.lineTo(bx + side * 26, dy - 14 + wingY);
+              bctx.lineTo(bx + side * 21, dy + 3 + Math.round(wingY * 0.5));
+              bctx.lineTo(bx + side * 8, dy + 4);
+              bctx.closePath();
+              bctx.fill();
+              bctx.fillStyle = cMain;
+              bctx.beginPath();
+              bctx.moveTo(bx + side * 6, dy - 3);
+              bctx.lineTo(bx + side * 23, dy - 11 + wingY);
+              bctx.lineTo(bx + side * 18, dy + 1 + Math.round(wingY * 0.5));
+              bctx.closePath();
+              bctx.fill();
+              bctx.fillStyle = cAccent;
+              bctx.fillRect(bx + side * 22 - 1, dy - 12 + wingY, 3, 3);
+            });
+
+            // Armored Torso & Golden Chest Scales
+            bctx.fillStyle = cDark;
+            bctx.fillRect(bx - 8, dy - 8, 16, 18);
+            bctx.fillStyle = cMain;
+            bctx.fillRect(bx - 7, dy - 7, 14, 15);
+            bctx.fillStyle = cAccent;
+            for (let sy = -4; sy <= 4; sy += 4) bctx.fillRect(bx - 4, dy + sy, 8, 2);
+
+            // Horned Dragon / Crested Phoenix Head & Glowing Eyes
+            bctx.fillStyle = cDark;
+            bctx.fillRect(bx - 7, dy - 17, 14, 10);
+            bctx.fillStyle = cMain;
+            bctx.fillRect(bx - 6, dy - 16, 12, 8);
+            bctx.fillStyle = cAccent;
+            bctx.fillRect(bx - 7, dy - 22, 3, 5);
+            bctx.fillRect(bx + 4, dy - 22, 3, 5);
+            if (isPhoenix) bctx.fillRect(bx - 1, dy - 24, 3, 7);
+            bctx.fillStyle = '#fffbeb';
+            bctx.fillRect(bx - 4, dy - 13, 3, 2);
+            bctx.fillRect(bx + 2, dy - 13, 3, 2);
+
+            // Orbiting Ember / Crystal Orbs
+            for (let oi = 0; oi < 4; oi++) {
+              const oa = t * 3.5 + oi * (Math.PI / 2);
+              const ox = bx + Math.cos(oa) * 20;
+              const oy = dy + 4 + Math.sin(oa) * 7;
+              bctx.fillStyle = oi % 2 === 0 ? cAccent : cGlow;
+              bctx.fillRect(Math.round(ox - 1.5), Math.round(oy - 1.5), 3, 3);
+            }
+          }
+
+          // Crisp Overhead Pixel Boss HP Bar!
+          const barW = 36, barX = bx - 18, barY = by - 52 + Math.round(hover * 0.3);
+          bctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+          bctx.fillRect(barX - 1, barY - 1, barW + 2, 6);
+          bctx.fillStyle = '#e11d48';
+          bctx.fillRect(barX, barY, Math.round(barW * Math.max(0, wb.hp / Math.max(1, wb.max_hp))), 4);
+          bctx.fillStyle = '#fde047';
+          bctx.fillRect(barX, barY, Math.round(barW * Math.max(0, wb.hp / Math.max(1, wb.max_hp))), 1.5);
+          bctx.restore();
+        },
+      });
+    }
 
     // WANDERING MERCHANT OX-CARAVAN cruising the Valley Roads once Market is unlocked!
     if (built.includes('market') && layout.tile_nodes?.west && layout.tile_nodes?.hub && layout.tile_nodes?.east) {
@@ -1457,12 +2087,16 @@
     const southLevel = 1 + built.filter(id => /^south_village_[0-9]+$/.test(id)).length;
 
     if (built.includes('east_village')) {
-      addSprite('house', 0, 0, 64, 48, ev[0], ev[1]);
-      addSprite('house', 192, 0, 64, 48, ev[0] + 5.5, ev[1]);
+      addSprite('house', archAge >= 3 ? 128 : 0, 0, 64, 48, ev[0], ev[1], 48, () => {
+        if (archAge >= 3) drawImperialRoofCrest(Math.round(ev[0] * TILE) + 2, Math.round(ev[1] * TILE) + 1, 60, '#facc15', archAge >= 4);
+      });
+      addSprite('house', 192, 0, 64, 48, ev[0] + 5.5, ev[1], 48, () => {
+        if (archAge >= 3) drawImperialRoofCrest(Math.round((ev[0] + 5.5) * TILE) + 2, Math.round(ev[1] * TILE) + 1, 60, '#fde047', archAge >= 4);
+      });
       if (eastLevel >= 2) addSprite('house', 256, 0, 48, 48, ev[0] - 4.2, ev[1] + 0.4);
-      if (eastLevel >= 3) addSprite('house', 192, 0, 64, 48, ev[0] + 10.2, ev[1]);
+      if (eastLevel >= 3) addSprite('house', archAge >= 3 ? 416 : 192, 0, archAge >= 3 ? 48 : 64, 48, ev[0] + 10.2, ev[1]);
       if (eastLevel >= 4) addSprite('house', 304, 0, 64, 48, ev[0] + 9.5, ev[1] + 7.2);
-      if (eastLevel >= 6 && IMG.flagRed.complete) {
+      if ((eastLevel >= 6 || archAge >= 3) && IMG.flagRed.complete) {
         list.push({
           sortY: (ev[1] + 3.2) * TILE,
           draw: () => bctx.drawImage(IMG.flagRed, (Math.floor(t * 7) % 4) * 16, 0, 16, 16, Math.round((ev[0] + 4.8) * TILE), Math.round(ev[1] * TILE), 16, 16),
@@ -1471,12 +2105,16 @@
     }
 
     if (built.includes('south_village')) {
-      addSprite('house', 0, 0, 64, 48, sv[0], sv[1]);
-      addSprite('house', 304, 0, 64, 48, sv[0] + 5.5, sv[1]);
+      addSprite('house', archAge >= 3 ? 128 : 0, 0, 64, 48, sv[0], sv[1], 48, () => {
+        if (archAge >= 3) drawImperialRoofCrest(Math.round(sv[0] * TILE) + 2, Math.round(sv[1] * TILE) + 1, 60, '#facc15', archAge >= 4);
+      });
+      addSprite('house', 304, 0, 64, 48, sv[0] + 5.5, sv[1], 48, () => {
+        if (archAge >= 3) drawImperialRoofCrest(Math.round((sv[0] + 5.5) * TILE) + 2, Math.round(sv[1] * TILE) + 1, 60, '#f59e0b', archAge >= 4);
+      });
       if (southLevel >= 2) addSprite('house', 256, 0, 48, 48, sv[0] + 11.2, sv[1] + 0.2);
-      if (southLevel >= 3) addSprite('house', 192, 0, 64, 48, sv[0] + 10.5, sv[1] + 6.8);
-      if (southLevel >= 4) addSprite('house', 0, 0, 64, 48, sv[0] - 0.5, sv[1] + 6.8);
-      if (southLevel >= 6 && IMG.flagYellow.complete) {
+      if (southLevel >= 3) addSprite('house', archAge >= 3 ? 416 : 192, 0, archAge >= 3 ? 48 : 64, 48, sv[0] + 10.5, sv[1] + 6.8);
+      if (southLevel >= 4) addSprite('house', archAge >= 3 ? 128 : 0, 0, 64, 48, sv[0] - 0.5, sv[1] + 6.8);
+      if ((southLevel >= 6 || archAge >= 3) && IMG.flagYellow.complete) {
         list.push({
           sortY: (sv[1] + 3.2) * TILE,
           draw: () => bctx.drawImage(IMG.flagYellow, (Math.floor(t * 7) % 4) * 16, 0, 16, 16, Math.round((sv[0] + 4.8) * TILE), Math.round(sv[1] * TILE), 16, 16),
@@ -1855,6 +2493,27 @@
         spawnBurst(px, py - 15, 'coin', 1);
         SFX.coin();
       }
+    } else if (npc.working && act === 'boss') {
+      col = (Math.floor(t * 7) % 2 === 0) ? 3 : sm.dir;
+      row = col === 3 ? 6 : 4;
+      bobY = -Math.abs(Math.round(Math.sin(t * 11) * 2.0));
+      sm.workClock += dt;
+      if (Math.floor(sm.workClock * 2.8) !== sm.lastStrike) {
+        sm.lastStrike = Math.floor(sm.workClock * 2.8);
+        const wb = snapshot?.state?.world_boss;
+        if (wb) {
+          heroBolts.push({
+            x0: px,
+            y0: py - 9,
+            x1: wb.tx * TILE + (Math.random() - 0.5) * 10,
+            y1: wb.ty * TILE - 18 + (Math.random() - 0.5) * 8,
+            t: 0,
+            dur: 0.26,
+            color: idx % 2 === 0 ? '#38bdf8' : '#fde047',
+          });
+        }
+        SFX.hammer();
+      }
     } else if (npc.working && (act === 'quest' || act === 'explore')) {
       col = (Math.floor(t * 3.8) % 2 === 0) ? 3 : 1;
       row = col === 3 ? 6 : 0;
@@ -1936,13 +2595,40 @@
       bctx.drawImage(IMG.foodFish, 0, 0, 16, 16, px + (sm.dir === 2 ? -18 : 10), py - 12 + jumpY, 12, 12);
     }
 
-    if (npc.working && (act === 'quest' || act === 'explore')) {
-      // Glowing Golden Explorer Lantern & Compass held up in the wilderness!
+    if (npc.working && (act === 'quest' || act === 'explore' || act === 'boss')) {
+      // Glowing Golden Explorer Lantern + Royal Adventurer Buckler Shield (+ Radiant Solar Sword vs Bosses)!
       const ly = py - 7 + Math.round(Math.sin(t * 7) * 1);
-      bctx.fillStyle = '#92400e';
-      bctx.fillRect(px + 5, ly - 2, 4, 2);
-      bctx.fillStyle = '#fde047';
-      bctx.fillRect(px + 5, ly, 4, 4);
+      if (act === 'boss') {
+        const slashY = py - 12 + Math.round(Math.sin(t * 14) * 3);
+        bctx.fillStyle = '#fef08a';
+        bctx.fillRect(px + 6, slashY - 5, 2, 9);
+        bctx.fillStyle = '#f59e0b';
+        bctx.fillRect(px + 5, slashY + 2, 4, 2);
+      } else {
+        bctx.fillStyle = '#92400e';
+        bctx.fillRect(px + 5, ly - 2, 4, 2);
+        bctx.fillStyle = '#fde047';
+        bctx.fillRect(px + 5, ly, 4, 4);
+      }
+      if (act === 'quest' || act === 'boss') {
+        bctx.fillStyle = act === 'boss' ? '#991b1b' : '#1e3a8a';
+        bctx.fillRect(px - 8, py - 8 + bobY, 5, 6);
+        bctx.fillStyle = '#facc15';
+        bctx.fillRect(px - 7, py - 7 + bobY, 3, 4);
+      }
+    }
+
+    // RPG Hero Crown on Legendary Villagers (rank_tier >= 4: Leyenda, Campeón Mítico, Arconte Astral)!
+    if ((npc.rank_tier || 0) >= 4 && !(npc.working && act === 'sleep')) {
+      const cy = py - 17 + bobY;
+      bctx.fillStyle = '#78350f';
+      bctx.fillRect(px - 4, cy, 8, 4);
+      bctx.fillStyle = '#facc15';
+      bctx.fillRect(px - 3, cy + 1, 6, 2);
+      bctx.fillStyle = '#fef08a';
+      bctx.fillRect(px - 3, cy - 1, 1.5, 2);
+      bctx.fillRect(px - 0.5, cy - 2, 1.5, 3);
+      bctx.fillRect(px + 2, cy - 1, 1.5, 2);
     }
 
     if (npc.working && act === 'research') {
@@ -2065,8 +2751,8 @@
       const al = Math.max(0, Math.min(1, p.life / p.maxLife));
       bctx.save();
       bctx.globalAlpha = al;
-      if (p.kind === 'coin' && IMG.coin.complete && IMG.coin.naturalWidth) {
-        bctx.drawImage(IMG.coin, Math.round(p.x - 3), Math.round(p.y - 3), 7, 7);
+      if (p.kind === 'coin') {
+        drawPixelGoldCoin(bctx, p.x, p.y, 3.3, t * 9 + p.x * 0.2);
       } else if (p.kind === 'zzz') {
         bctx.fillStyle = '#bae6fd';
         bctx.font = 'bold 7px monospace';
@@ -2217,7 +2903,8 @@
       const cf = sites.campfire || [19.5, 10.3];
       punchLight((h1[0] + 2.0) * TILE, (h1[1] + 2.1) * TILE, 44);
       punchLight((ov[0] + 0.9) * TILE, (ov[1] + 1.1) * TILE, 28 + flicker * 0.5);
-      punchLight(cf[0] * TILE, cf[1] * TILE, 50 + flicker, 0.30);
+      punchLight(cf[0] * TILE, cf[1] * TILE, 50 + flicker, 0.28, getArchAge(state.era?.tier || 1) >= 3 ? '186, 230, 253' : '253, 224, 71');
+      if (tradeShip.active) punchLight(tradeShip.px, tradeShip.py - 2, 34, 0.26);
 
       if (sites.portal) punchLight((sites.portal[0] + 1.5) * TILE, (sites.portal[1] + 1.8) * TILE, 42, 0.30, '56, 189, 248');
       if (built.includes('house2') && sites.house2) punchLight((sites.house2[0] + 2.0) * TILE, (sites.house2[1] + 2.1) * TILE, 44);
@@ -2235,6 +2922,9 @@
       if (sites.crystal_cave) punchLight((sites.crystal_cave[0] + 1.5) * TILE, (sites.crystal_cave[1] + 1.5) * TILE, 36, 0.24, '192, 132, 252');
       if (sites.forest_shrine) punchLight((sites.forest_shrine[0] + 1.5) * TILE, (sites.forest_shrine[1] + 1.5) * TILE, 32, 0.22, '52, 211, 153');
       (state.active_quests || []).forEach(q => punchLight(q.tx * TILE, q.ty * TILE, 42, 0.28, q.elite ? '253, 224, 71' : '52, 211, 153'));
+      if (state.world_boss && state.world_boss.hp > 0) {
+        punchLight(state.world_boss.tx * TILE, state.world_boss.ty * TILE - 10, 62, 0.36, '251, 113, 133');
+      }
       if (built.includes('east_village') && sites.east_village) punchLight((sites.east_village[0] + 3.0) * TILE, (sites.east_village[1] + 2.5) * TILE, 58);
       if (built.includes('south_village') && sites.south_village) punchLight((sites.south_village[0] + 3.0) * TILE, (sites.south_village[1] + 2.5) * TILE, 58);
       if (built.includes('workshop') && sites.workshop) {
@@ -2633,12 +3323,76 @@
       }
     }
 
-    // Golden Solar Ascension Stardust floating gently across the empire!
-    if (techs.includes('solar_ascension') || eraTier >= 8) {
-      for (let gi = 0; gi < 22; gi++) {
+    // HERO ARCANE & SOLAR COMBAT PROJECTILES flying into Epic World Bosses!
+    heroBolts = heroBolts.filter(hb => hb.t < hb.dur);
+    heroBolts.forEach(hb => {
+      hb.t += dt;
+      const u = Math.min(1, hb.t / hb.dur);
+      const bx = hb.x0 + (hb.x1 - hb.x0) * u;
+      const by = hb.y0 + (hb.y1 - hb.y0) * u - Math.sin(u * Math.PI) * 11;
+      bctx.save();
+      bctx.strokeStyle = hb.color;
+      bctx.lineWidth = 2;
+      bctx.beginPath();
+      bctx.moveTo(bx, by);
+      bctx.lineTo(bx - (hb.x1 - hb.x0) * 0.16, by - (hb.y1 - hb.y0) * 0.16);
+      bctx.stroke();
+      bctx.fillStyle = '#ffffff';
+      bctx.fillRect(Math.round(bx - 1.5), Math.round(by - 1.5), 3.5, 3.5);
+      bctx.restore();
+      if (hb.t >= hb.dur) {
+        spawnBurst(hb.x1, hb.y1, 'spark', 6);
+        cam.shake = Math.max(cam.shake, 1.8);
+      }
+    });
+
+    // CELESTIAL SOLAR MIRACLE BEAM descending upon the Central Plaza!
+    if (state.miracle_active && miracleAnim < 0.4) miracleAnim = 1.6;
+    if (miracleAnim > 0) {
+      miracleAnim = Math.max(0, miracleAnim - dt);
+      const al = Math.min(1, miracleAnim / 1.1);
+      const hubPt = layout.tile_nodes?.hub || [19.5, 10.8];
+      const mx = hubPt[0] * TILE, my = hubPt[1] * TILE;
+      bctx.save();
+      const pil = bctx.createLinearGradient(mx, my + 8, mx, 0);
+      pil.addColorStop(0, `rgba(254, 240, 138, ${0.55 * al})`);
+      pil.addColorStop(0.5, `rgba(250, 204, 21, ${0.28 * al})`);
+      pil.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      bctx.fillStyle = pil;
+      bctx.fillRect(mx - 24 * al, 0, 48 * al, my + 10);
+      bctx.strokeStyle = `rgba(254, 240, 138, ${0.8 * al})`;
+      bctx.lineWidth = 2;
+      bctx.beginPath();
+      bctx.ellipse(mx, my + 2, 34 * (1.7 - al * 0.7), 14 * (1.7 - al * 0.7), 0, 0, Math.PI * 2);
+      bctx.stroke();
+      bctx.restore();
+    }
+
+    // CIVILIZATION VI GOLDEN AGE CREPUSCULAR SUNBEAMS & IMPERIAL MOTES!
+    if (state.golden_age?.active || techs.includes('solar_ascension') || eraTier >= 8) {
+      if (state.golden_age?.active) {
+        bctx.save();
+        for (let bi = 0; bi < 4; bi++) {
+          const bx0 = 80 + bi * 280 + Math.sin(t * 0.35 + bi) * 35;
+          const beamG = bctx.createLinearGradient(bx0, 0, bx0 + 180, VH * 0.78);
+          beamG.addColorStop(0, 'rgba(254, 240, 138, 0.14)');
+          beamG.addColorStop(0.55, 'rgba(251, 191, 36, 0.06)');
+          beamG.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          bctx.fillStyle = beamG;
+          bctx.beginPath();
+          bctx.moveTo(bx0 - 38, 0);
+          bctx.lineTo(bx0 + 42, 0);
+          bctx.lineTo(bx0 + 240, VH * 0.8);
+          bctx.lineTo(bx0 + 120, VH * 0.8);
+          bctx.closePath();
+          bctx.fill();
+        }
+        bctx.restore();
+      }
+      for (let gi = 0; gi < 26; gi++) {
         const gx = ((gi * 131 + Math.sin(t * 0.9 + gi) * 26) % VW + VW) % VW;
         const gy = ((VH - ((t * 16 + gi * 47) % VH)) + VH) % VH;
-        bctx.fillStyle = gi % 3 === 0 ? 'rgba(103, 232, 249, 0.75)' : 'rgba(253, 224, 71, 0.78)';
+        bctx.fillStyle = gi % 3 === 0 ? 'rgba(103, 232, 249, 0.75)' : 'rgba(253, 224, 71, 0.85)';
         bctx.fillRect(Math.round(gx), Math.round(gy), 2, 2);
       }
     }
@@ -2658,6 +3412,17 @@
       mctx.fillRect(Math.round(layout.tile_nodes.portal[0] * TILE * sx) - 2, Math.round(layout.tile_nodes.portal[1] * TILE * sy) - 2, 4, 4);
     }
     const pulseMini = 0.5 + 0.5 * Math.sin(performance.now() * 0.007);
+    if (snapshot.state?.world_boss && snapshot.state.world_boss.hp > 0) {
+      const bmx = Math.round(snapshot.state.world_boss.tx * TILE * sx);
+      const bmy = Math.round(snapshot.state.world_boss.ty * TILE * sy);
+      mctx.strokeStyle = `rgba(244, 63, 94, ${0.6 + 0.4 * pulseMini})`;
+      mctx.lineWidth = 1.5;
+      mctx.beginPath();
+      mctx.arc(bmx, bmy, 4.5 + pulseMini * 2.5, 0, Math.PI * 2);
+      mctx.stroke();
+      mctx.fillStyle = '#fb7185';
+      mctx.fillRect(bmx - 2, bmy - 2, 4, 4);
+    }
     (snapshot.state?.active_quests || []).forEach(q => {
       const qmx = Math.round(q.tx * TILE * sx);
       const qmy = Math.round(q.ty * TILE * sy);
@@ -2706,8 +3471,24 @@
     const st = snapshot.state;
     const built = st.unlocked_buildings || [];
 
-    // Smooth camera tracking when Follow-Cam is active!
-    if (cam.followNpc && selectedNpcId && smoothNpcs[selectedNpcId]) {
+    // Smooth camera tracking when Follow-Cam or Classroom Cinema Showcase Mode is active!
+    if (cam.cinema && !cam.dragging) {
+      cam.cinemaClock += dt;
+      const { baseScale } = getStageMetrics();
+      const targetZoom = 1.42;
+      cam.zoom += (targetZoom - cam.zoom) * (1 - Math.exp(-3 * dt));
+      const scale = baseScale * cam.zoom;
+      const poiList = [];
+      if (st.world_boss && st.world_boss.hp > 0) poiList.push([st.world_boss.tx * TILE, st.world_boss.ty * TILE]);
+      if (layout.tile_nodes?.hub) poiList.push([layout.tile_nodes.hub[0] * TILE, layout.tile_nodes.hub[1] * TILE]);
+      (st.active_quests || []).forEach(q => poiList.push([q.tx * TILE, q.ty * TILE]));
+      if (built.includes('wonder') && layout.sites?.wonder) poiList.push([(layout.sites.wonder[0] + 2) * TILE, (layout.sites.wonder[1] + 2) * TILE]);
+      if (poiList.length) {
+        const focus = poiList[Math.floor(cam.cinemaClock / 6.5) % poiList.length];
+        cam.panX += ((VW * 0.5 - focus[0]) * scale - cam.panX) * (1 - Math.exp(-1.8 * dt));
+        cam.panY += ((VH * 0.5 - focus[1]) * scale - cam.panY) * (1 - Math.exp(-1.8 * dt));
+      }
+    } else if (cam.followNpc && selectedNpcId && smoothNpcs[selectedNpcId]) {
       const sm = smoothNpcs[selectedNpcId];
       const { baseScale } = getStageMetrics();
       if (cam.zoom < 1.45) cam.zoom = 1.65;
@@ -2718,7 +3499,7 @@
       cam.panY += (targetPanY - cam.panY) * (1 - Math.exp(-8 * dt));
     }
 
-    drawWaterAndGroundFX(t, built, st.crop_stage || 0.4, layout);
+    drawWaterAndGroundFX(t, dt, built, st.crop_stage || 0.4, layout);
 
     const drawList = collectWorldObjects(t, dt, st, layout);
     const projected = [];
@@ -2758,7 +3539,10 @@
       ctx.fillStyle = '#1e3a1e';
       ctx.fillRect(0, 0, lastW, lastH);
     }
-    ctx.drawImage(buf, Math.round(rect.x), Math.round(rect.y), Math.round(rect.w), Math.round(rect.h));
+    const shakeX = cam.shake > 0.05 ? Math.round((Math.random() - 0.5) * 2 * cam.shake) : 0;
+    const shakeY = cam.shake > 0.05 ? Math.round((Math.random() - 0.5) * 2 * cam.shake) : 0;
+    cam.shake *= Math.exp(-11 * dt);
+    ctx.drawImage(buf, Math.round(rect.x) + shakeX, Math.round(rect.y) + shakeY, Math.round(rect.w), Math.round(rect.h));
     drawMinimap(rect, layout);
 
     // Smart Decluttered Zone Signs: clean map by default; show on mouse hover, active construction, or 🏷️ toggle!
@@ -2806,6 +3590,20 @@
     (st.map_bonuses || []).forEach(mb => {
       signs.push({ label: mb.label, tx: mb.tx, ty: mb.ty - 1.5, r: 2.6, gold: true, bonusId: mb.id, always: true });
     });
+    if (st.world_boss && st.world_boss.hp > 0) {
+      const wb = st.world_boss;
+      const bHeroes = (wb.assigned_npcs && wb.assigned_npcs.length) ? ` · ⚔️${wb.assigned_npcs.join(',')}` : ' · ¡CLIC CONVOCAR!';
+      signs.push({
+        label: `${wb.icon} ${wb.name} (♥ ${wb.hp}/${wb.max_hp})${bHeroes}`,
+        sub: wb.reward_summary,
+        tx: wb.tx,
+        ty: wb.ty - 3.6,
+        r: 3.8,
+        crimson: true,
+        boss: true,
+        always: true,
+      });
+    }
     (st.active_quests || []).forEach(q => {
       const heroTag = (q.assigned_npcs && q.assigned_npcs.length) ? ` · 🏃${q.assigned_npcs.join(',')}` : ' · ¡clic!';
       signs.push({
@@ -2852,14 +3650,14 @@
         }
       }
       placedSigns.push({ x: sx, y: sy, w: sw });
-      ctx.fillStyle = s.gold ? 'rgba(69, 26, 3, 0.92)' : (s.cyan ? 'rgba(8, 51, 68, 0.92)' : 'rgba(15, 23, 42, 0.86)');
-      ctx.strokeStyle = isHov ? '#fbbf24' : (s.gold ? 'rgba(251, 191, 36, 0.82)' : (s.cyan ? 'rgba(34, 211, 238, 0.72)' : 'rgba(255, 255, 255, 0.2)'));
-      ctx.lineWidth = isHov ? 1.3 : 1;
+      ctx.fillStyle = s.crimson ? 'rgba(127, 29, 29, 0.94)' : (s.gold ? 'rgba(69, 26, 3, 0.92)' : (s.cyan ? 'rgba(8, 51, 68, 0.92)' : 'rgba(15, 23, 42, 0.86)'));
+      ctx.strokeStyle = isHov ? '#fbbf24' : (s.crimson ? '#fb7185' : (s.gold ? 'rgba(251, 191, 36, 0.82)' : (s.cyan ? 'rgba(34, 211, 238, 0.72)' : 'rgba(255, 255, 255, 0.2)')));
+      ctx.lineWidth = (isHov || s.crimson) ? 1.4 : 1;
       ctx.beginPath();
       ctx.roundRect(sx - sw / 2, sy - 8, sw, 16, 5);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = s.gold ? '#fde68a' : (s.cyan ? '#a5f3fc' : '#f1f5f9');
+      ctx.fillStyle = s.crimson ? '#ffe4e6' : (s.gold ? '#fde68a' : (s.cyan ? '#a5f3fc' : '#f1f5f9'));
       ctx.fillText(text, sx, sy + 0.5);
     });
 
@@ -2898,12 +3696,25 @@
       ctx.fillText(label, sx, labelY + 7.4);
 
       if (n.reward_ticks > 0 && n.reward_text) {
-        const lift = (24 - Math.min(24, n.reward_ticks)) * 1.1;
-        ctx.font = '800 11.5px -apple-system, sans-serif';
-        ctx.fillStyle = '#0f172a';
-        ctx.fillText(n.reward_text, sx + 1, headY - 24 - lift + 1);
+        const lift = (24 - Math.min(24, n.reward_ticks)) * 1.15;
+        const ry = headY - 27 - lift;
+        const cleanReward = String(n.reward_text).replaceAll('🪙', '').trim();
+        const hasCoin = String(n.reward_text).includes('🪙');
+        ctx.font = '800 10.5px -apple-system, sans-serif';
+        const tw = ctx.measureText(cleanReward).width;
+        const pillW = tw + (hasCoin ? 22 : 12);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(sx - pillW / 2, ry - 8, pillW, 15, 999);
+        ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = '#fde047';
-        ctx.fillText(n.reward_text, sx, headY - 24 - lift);
+        ctx.fillText(cleanReward, sx + (hasCoin ? -5 : 0), ry + 0.2);
+        if (hasCoin) {
+          drawPixelGoldCoin(ctx, sx - 5 + tw * 0.5 + 7, ry - 0.5, 4.0, t * 7);
+        }
       }
 
       const festNote = (st.weather === 'festival' && (n.current_action === 'chat' || n.celebrate_ticks > 0)) ? (Math.floor(t * 3 + n.slot) % 2 ? '♪' : '♫') : '';
@@ -2915,6 +3726,7 @@
         : n.current_action === 'fish' ? '🎣'
         : n.current_action === 'research' ? '🔮'
         : n.current_action === 'quest' ? '⚔️'
+        : n.current_action === 'boss' ? '🐉'
         : n.current_action === 'explore' ? '🧭'
         : n.current_action === 'build' ? '🏗️'
         : n.current_action === 'trade' ? '🪙'
@@ -2942,7 +3754,11 @@
         ctx.stroke();
         ctx.font = '11px sans-serif';
         ctx.fillStyle = '#fef08a';
-        ctx.fillText(actEmoji, sx, headY - 8.5);
+        if (actEmoji === '🪙') {
+          drawPixelGoldCoin(ctx, sx, headY - 9, 4.5, t * 6 + n.slot);
+        } else {
+          ctx.fillText(actEmoji, sx, headY - 8.5);
+        }
       }
     });
 
@@ -3013,6 +3829,28 @@
     }
   }
 
+  async function rallyAllToBoss(sx = null, sy = null) {
+    if (sx != null) ripples.push({ x: sx, y: sy, r: 8, a: 1.0 });
+    try {
+      const res = await fetch('/api/boss/rally', { method: 'POST' });
+      if (res.ok) {
+        SFX.fanfare();
+        updateHud(await res.json());
+      }
+    } catch {}
+  }
+
+  async function spawnEpicBoss() {
+    try {
+      const res = await fetch('/api/boss/spawn', { method: 'POST' });
+      if (res.ok) {
+        SFX.thunder();
+        cam.shake = 4.0;
+        updateHud(await res.json());
+      }
+    } catch {}
+  }
+
   async function assignQuestToNpc(questId, npcId = null, sx = null, sy = null) {
     if (sx != null) ripples.push({ x: sx, y: sy, r: 7, a: 1.0, green: true });
     try {
@@ -3070,6 +3908,7 @@
       const overBonus = hoverWorld && (
         (snapshot.state?.map_bonuses || []).some(mb => Math.hypot(mb.tx - tx, mb.ty - ty) < 2.2)
         || (snapshot.state?.active_quests || []).some(q => Math.hypot(q.tx - tx, q.ty - ty) < 2.8)
+        || (snapshot.state?.world_boss && Math.hypot(snapshot.state.world_boss.tx - tx, snapshot.state.world_boss.ty - ty) < 3.4)
       );
       canvas.style.cursor = cam.dragging ? 'grabbing' : (overBonus ? 'pointer' : 'grab');
     } else if (!cam.dragging) {
@@ -3097,7 +3936,12 @@
     const tx = (e.clientX - rect.x) / (TILE * rect.scale);
     const ty = (e.clientY - rect.y) / (TILE * rect.scale);
 
-    // 1. Check clickable map treasures / golden fish schools / active quest beacons first!
+    // 1. Check clickable Epic World Boss, map treasures, or active quest beacons first!
+    const wbHit = snapshot.state?.world_boss;
+    if (wbHit && wbHit.hp > 0 && Math.hypot(wbHit.tx - tx, (wbHit.ty - 1.2) - ty) < 3.6) {
+      rallyAllToBoss(e.clientX, e.clientY);
+      return;
+    }
     const hitBonus = (snapshot.state?.map_bonuses || []).find(mb => Math.hypot(mb.tx - tx, mb.ty - ty) < 2.4);
     if (hitBonus) {
       claimMapBonus(hitBonus, e.clientX, e.clientY);
@@ -3135,6 +3979,13 @@
     const rect = getScreenRect();
     const tx = (e.clientX - rect.x) / (TILE * rect.scale);
     const ty = (e.clientY - rect.y) / (TILE * rect.scale);
+
+    // Priority 0: Right-click near an Epic World Boss rallies all heroes!
+    const wbNear = snapshot.state?.world_boss;
+    if (wbNear && wbNear.hp > 0 && Math.hypot(wbNear.tx - tx, wbNear.ty - ty) < 4.0) {
+      rallyAllToBoss(e.clientX, e.clientY);
+      return;
+    }
 
     // Priority 1: Right-click near an active Open-World Quest!
     const nearQuest = (snapshot.state?.active_quests || []).find(q => Math.hypot(q.tx - tx, q.ty - ty) < 3.6);
@@ -3201,6 +4052,23 @@
     document.getElementById('minimapWrap').classList.toggle('hidden', !minimapOpen);
     document.getElementById('btnMinimap').classList.toggle('active', minimapOpen);
   };
+  function toggleCinemaMode(force) {
+    cam.cinema = force != null ? force : !cam.cinema;
+    document.body.classList.toggle('cinema-mode', cam.cinema);
+    document.getElementById('btnCinema')?.classList.toggle('active', cam.cinema);
+    const wm = document.getElementById('cinemaWatermark');
+    if (wm) wm.style.display = cam.cinema ? 'flex' : 'none';
+    if (!cam.cinema) {
+      cam.zoom = 1.0;
+      cam.panX = 0;
+      cam.panY = 0;
+    }
+  }
+  document.getElementById('btnCinema').onclick = () => toggleCinemaMode();
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && cam.cinema) toggleCinemaMode(false);
+  });
+
   document.getElementById('btnLabels').onclick = () => {
     showAllLabels = !showAllLabels;
     document.getElementById('btnLabels').classList.toggle('active', showAllLabels);
@@ -3220,6 +4088,13 @@
     tab.onclick = () => switchSidebarTab(tab.dataset.stab);
   });
   document.getElementById('btnOpenTech').onclick = () => {
+    if (document.body.classList.contains('side-collapsed')) {
+      document.body.classList.remove('side-collapsed');
+      document.getElementById('btnToggleSide').textContent = '▸';
+    }
+    switchSidebarTab('tech');
+  };
+  document.getElementById('goldenAgePill').onclick = () => {
     if (document.body.classList.contains('side-collapsed')) {
       document.body.classList.remove('side-collapsed');
       document.getElementById('btnToggleSide').textContent = '▸';
@@ -3250,6 +4125,31 @@
         updateHud(await res.json());
       }
     } catch {}
+  };
+  document.getElementById('btnMiracle').onclick = async () => {
+    try {
+      const res = await fetch('/api/miracle', { method: 'POST' });
+      if (res.ok) {
+        miracleAnim = 1.9;
+        const hubPt = getLayout()?.tile_nodes?.hub || [19.5, 10.8];
+        spawnBurst(hubPt[0] * TILE, hubPt[1] * TILE - 10, 'coin', 28);
+        spawnBurst(hubPt[0] * TILE, hubPt[1] * TILE - 10, 'gold', 24);
+        SFX.aurora();
+        updateHud(await res.json());
+      }
+    } catch {}
+  };
+  document.getElementById('btnBossEvent').onclick = async () => {
+    if (document.body.classList.contains('side-collapsed')) {
+      document.body.classList.remove('side-collapsed');
+      document.getElementById('btnToggleSide').textContent = '▸';
+    }
+    switchSidebarTab('empire');
+    if (snapshot?.state?.world_boss && snapshot.state.world_boss.hp > 0) {
+      await rallyAllToBoss();
+    } else {
+      await spawnEpicBoss();
+    }
   };
   document.getElementById('btnBanquet').onclick = async () => {
     try {
@@ -3291,6 +4191,18 @@
     }
     prevQuestsDone = qDone;
 
+    const bDone = Number(data.state.bosses_defeated) || 0;
+    if (prevBossesDone !== null && bDone > prevBossesDone) {
+      const burstPt = lastBossPos || { x: (layout?.tile_nodes?.hub?.[0] || 19.5) * TILE, y: (layout?.tile_nodes?.hub?.[1] || 10.6) * TILE };
+      ringBursts.push({ x: burstPt.x, y: burstPt.y, t: 0, dur: 1.1 });
+      spawnBurst(burstPt.x, burstPt.y - 10, 'coin', 34);
+      spawnBurst(burstPt.x, burstPt.y - 10, 'gold', 38);
+      spawnBurst(burstPt.x, burstPt.y - 10, 'portal', 22);
+      cam.shake = 5.5;
+      SFX.fanfare();
+    }
+    prevBossesDone = bDone;
+
     // Trigger cinematic Portal departure & arrival beams!
     (data.travel?.transits || []).forEach(tr => {
       if (seenTransits.has(tr.id)) return;
@@ -3315,7 +4227,7 @@
     const toast = document.getElementById('stimToast');
     if (banner) {
       toast.style.display = 'flex';
-      document.getElementById('stimToastText').textContent = banner.message;
+      document.getElementById('stimToastText').innerHTML = richIcons(escapeHtml(banner.message));
       if (banner.ts !== lastStimTs) {
         lastStimTs = banner.ts;
         const tw = sites.tower || layout?.tile_nodes?.hub || [19.5, 10.4];
@@ -3333,10 +4245,53 @@
 
     document.title = data.world.name;
     document.getElementById('worldName').textContent = data.world.name;
+    const cTitle = document.getElementById('cinemaTitle');
+    if (cTitle) cTitle.textContent = `${data.world.name} · Era ${data.state.era?.tier || 1} (${data.state.era?.name || ''}) · Día ${data.state.day_count}`;
 
-    const era = data.state.era || { icon: '🌱', name: 'Asentamiento', tier: 1 };
+    const era = data.state.era || { icon: '🌱', name: 'Asentamiento', tier: 1, arch_label: 'Edad de la Madera' };
+    const archLblEra = era.arch_label || (getArchAge(era.tier) >= 4 ? 'Edad Arcana y Astral' : getArchAge(era.tier) === 3 ? 'Edad Imperial Dorada' : getArchAge(era.tier) === 2 ? 'Edad de la Piedra' : 'Edad de la Madera');
     document.getElementById('eraBadge').textContent = `${era.icon} Era ${era.tier} · ${era.name}`;
-    document.getElementById('eraBadge').title = `${era.icon} Era ${era.tier} · ${era.name}`;
+    document.getElementById('eraBadge').title = `${era.icon} Era ${era.tier} · ${era.name} (${archLblEra})`;
+
+    // Trigger Cinematic Age of Empires Era-Up Heraldic Banner & Shockwave when Era advances!
+    if (prevEraTier !== null && era.tier > prevEraTier) {
+      const bannerEl = document.getElementById('ageUpBanner');
+      if (bannerEl) {
+        document.getElementById('ageUpTitle').textContent = `⚔️ ¡NUEVA EDAD: ERA ${era.tier} · ${era.name.toUpperCase()}!`;
+        document.getElementById('ageUpSub').textContent = `${archLblEra} · Edificios y calzadas evolucionados`;
+        bannerEl.style.display = 'flex';
+        if (ageUpTimer) clearTimeout(ageUpTimer);
+        ageUpTimer = setTimeout(() => { bannerEl.style.display = 'none'; }, 5600);
+      }
+      const hubPos = layout?.tile_nodes?.hub || [19.5, 10.6];
+      ringBursts.push({ x: hubPos[0] * TILE, y: hubPos[1] * TILE, t: 0, dur: 1.1 });
+      spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'coin', 20);
+      spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'gold', 30);
+      SFX.fanfare();
+    }
+    prevEraTier = era.tier;
+
+    // Update Civilization VI Golden Age Meter Pill
+    const ga = data.state.golden_age || { active: false, points: 0, ticks_left: 0, count: 0 };
+    const gaPill = document.getElementById('goldenAgePill');
+    const gaText = document.getElementById('goldenAgeText');
+    const gaFill = document.getElementById('goldenAgeFill');
+    if (gaPill && gaText && gaFill) {
+      gaPill.classList.toggle('active', Boolean(ga.active));
+      if (ga.active) {
+        gaText.textContent = '🌟 ¡EDAD DE ORO ×1.5!';
+        gaFill.style.width = `${Math.min(100, Math.round((ga.ticks_left / 320) * 100))}%`;
+        if (!prevGoldenActive) {
+          const hubPos = layout?.tile_nodes?.hub || [19.5, 10.6];
+          spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'coin', 22);
+          SFX.aurora();
+        }
+      } else {
+        gaText.textContent = `🌟 Edad de Oro ${ga.points || 0}/100`;
+        gaFill.style.width = `${Math.min(100, ga.points || 0)}%`;
+      }
+      prevGoldenActive = Boolean(ga.active);
+    }
     const archLbl = data.world.archetype_label && data.world.layout?.mode === 'procedural'
       ? ` · ${data.world.archetype_label}`
       : '';
@@ -3366,8 +4321,18 @@
     document.getElementById('resScience').textContent = sciVal;
     const boostBtn = document.getElementById('btnBoostBuild');
     if (boostBtn) boostBtn.disabled = totalCoins < 120;
+    const miracleBtn = document.getElementById('btnMiracle');
+    if (miracleBtn) miracleBtn.disabled = totalCoins < 150;
     const banquetBtn = document.getElementById('btnBanquet');
     if (banquetBtn) banquetBtn.disabled = totalCoins < 200;
+    const bossRibbonBtn = document.getElementById('btnBossEvent');
+    const bossRibbonLbl = document.getElementById('bossRibbonLbl');
+    const liveBoss = data.state.world_boss;
+    if (bossRibbonBtn && bossRibbonLbl) {
+      const hasB = Boolean(liveBoss && liveBoss.hp > 0);
+      bossRibbonBtn.classList.toggle('active', hasB);
+      bossRibbonLbl.textContent = hasB ? `¡Jefe ♥${liveBoss.hp}/${liveBoss.max_hp}!` : 'Coloso';
+    }
 
     const feedButton = document.querySelector('[data-cmd="feed"]');
     feedButton.disabled = res.food < 2;
@@ -3379,8 +4344,8 @@
       const sHave = Math.min(res.stone, nb.stone);
       const totalNeed = Math.max(1, nb.wood + nb.stone);
       const pct = Math.min(100, Math.round(((wHave + sHave) / totalNeed) * 100));
-      document.getElementById('nextBuildPill').textContent =
-        `🏗️ Próxima obra: ${nb.name} · ${res.wood}/${nb.wood} 🪵 · ${res.stone}/${nb.stone} 🪨 · ${nb.bonus || ''}`;
+      document.getElementById('nextBuildPill').innerHTML =
+        `🏗️ ${escapeHtml(nb.name)} · ${res.wood}/${nb.wood} ${ICON_SVG.wood} · ${res.stone}/${nb.stone} ${ICON_SVG.stone} · ${richIcons(escapeHtml(nb.bonus || ''))}`;
       document.getElementById('nextBuildWrap').title =
         `${nb.name}: ${res.wood}/${nb.wood} madera y ${res.stone}/${nb.stone} piedra (${pct}%) · ${nb.bonus || ''}`;
       document.getElementById('nextBuildFill').style.width = `${pct}%`;
@@ -3414,9 +4379,14 @@
 
       document.getElementById('inspLevel').textContent = `Nv.${sel.level || 1}`;
       document.getElementById('inspName').textContent = sel.name;
-      document.getElementById('inspCoins').textContent = `${sel.credits} 🪙`;
+      document.getElementById('inspCoins').innerHTML = `${escapeHtml(sel.credits)} ${ICON_SVG.gold}`;
       document.getElementById('inspRank').textContent = sel.rank_title || '🌱 Aprendiz';
       document.getElementById('inspRole').textContent = sel.role;
+      const traitEl = document.getElementById('inspTrait');
+      if (traitEl) {
+        traitEl.textContent = `${sel.trait_icon || '🔥'} ${sel.trait_name || 'Valiente'}`;
+        traitEl.title = `${sel.trait_icon || '🔥'} ${sel.trait_name || 'Valiente'}: ${sel.trait_desc || ''}`;
+      }
 
       const trips = sel.trips_count || 0;
       const visited = (sel.visited_worlds || []).join(', ');
@@ -3449,11 +4419,11 @@
       document.getElementById('inspSkills').innerHTML = [
         ['🪓', 'tala', 'Tala', sk.tala || 1],
         ['⛏️', 'canteria', 'Cant', sk.canteria || 1],
-        ['🌾', 'agricultura', 'Agri', sk.agricultura || 1],
+        [ICON_SVG.food, 'agricultura', 'Agri', sk.agricultura || 1],
         ['🎣', 'pesca', 'Pesca', sk.pesca || 1],
-        ['🪙', 'comercio', 'Com', sk.comercio || 1],
+        [ICON_SVG.gold, 'comercio', 'Com', sk.comercio || 1],
         ['🏗️', 'construccion', 'Obra', sk.construccion || 1],
-        ['🔮', 'ciencia', 'Ciencia', sk.ciencia || 1],
+        [ICON_SVG.science, 'ciencia', 'Ciencia', sk.ciencia || 1],
       ].map(([ic, key, lb, lv]) => `<div class="sk-chip ${key === topSk ? 'top' : ''}" title="${lb} nivel ${lv}"><span>${ic}</span>Nv.${lv}</div>`).join('');
 
       const btnHome = document.getElementById('btnReturnHome');
@@ -3561,10 +4531,10 @@
     document.getElementById('eraProgressCard').innerHTML = `
       <div class="era-prog-top">
         <span>${escapeHtml(era.icon)} Era ${era.tier}/8 · ${escapeHtml(era.name)}</span>
-        <span>🔮 ${sciVal}</span>
+        <span>${ICON_SVG.science} ${sciVal}</span>
       </div>
       <div class="mini-bar" style="height:5px"><div style="width:${eraPct}%;background:linear-gradient(90deg,#c084fc,#38bdf8)"></div></div>
-      <div class="era-prog-sub">${eraNext ? `Esplendor ${eraScore}/${eraNext} hacia Era ${era.tier + 1} (cada obra +1, cada tecnología +2)` : '☀️ Máxima Era Cósmica alcanzada · Utopía Solar Eterna'}</div>
+      <div class="era-prog-sub">🏛️ <strong>${escapeHtml(archLblEra)}</strong> · ${eraNext ? `Avance ${eraScore}/${eraNext} hacia Era ${era.tier + 1}` : '☀️ Máxima Era Cósmica alcanzada'} · ${ga.active ? '🌟 <strong>Edad de Oro activa (×1.5)</strong>' : `🌟 Edad de Oro ${ga.points || 0}/100`}</div>
     `;
 
     const techListEl = document.getElementById('techList');
@@ -3580,9 +4550,9 @@
               <span>${escapeHtml(tc.icon)} ${escapeHtml(tc.name)}</span>
               ${done
                 ? '<span class="tech-done-pill">✓ Activa</span>'
-                : `<button class="tech-action-btn" data-tech="${escapeHtml(tc.id)}" ${afford ? '' : 'disabled'}>🔮 ${tc.cost}</button>`}
+                : `<button class="tech-action-btn" data-tech="${escapeHtml(tc.id)}" ${afford ? '' : 'disabled'}>${ICON_SVG.science} ${tc.cost}</button>`}
             </div>
-            <div class="tech-desc">${escapeHtml(tc.bonus)}</div>
+            <div class="tech-desc">${richIcons(escapeHtml(tc.bonus))}</div>
           </div>`;
       }).join('');
       techListEl.querySelectorAll('.tech-action-btn').forEach(btn => {
@@ -3601,6 +4571,72 @@
           } catch {}
         };
       });
+    }
+
+    // Epic World Boss Raid Card, Legendary Relics Museum & Civilization Achievements!
+    const bossCardEl = document.getElementById('bossRaidCard');
+    if (bossCardEl) {
+      const bSig = liveBoss ? `${liveBoss.id}:${liveBoss.hp}:${(liveBoss.assigned_npcs || []).join(',')}` : `calm:${bDone}`;
+      if (bossCardEl.dataset.sig !== bSig) {
+        bossCardEl.dataset.sig = bSig;
+        if (liveBoss && liveBoss.hp > 0) {
+          const hpPct = Math.max(0, Math.min(100, Math.round((liveBoss.hp / Math.max(1, liveBoss.max_hp)) * 100)));
+          const bHeroes = (liveBoss.assigned_npcs && liveBoss.assigned_npcs.length)
+            ? `⚔️ ${escapeHtml(liveBoss.assigned_npcs.join(', '))}`
+            : 'Sin héroes aún';
+          bossCardEl.className = 'boss-raid-card';
+          bossCardEl.innerHTML = `
+            <div class="boss-head-row">
+              <span>${escapeHtml(liveBoss.icon)} ${escapeHtml(liveBoss.name)} <small style="color:#fda4af">(♥ ${liveBoss.hp}/${liveBoss.max_hp})</small></span>
+              <button class="boss-rally-btn" id="btnRallyBossNow" type="button">📯 ¡Convocar!</button>
+            </div>
+            <div class="quest-desc">${escapeHtml(liveBoss.desc || '')}</div>
+            <div class="boss-hp-track"><div class="boss-hp-fill" style="width:${hpPct}%"></div></div>
+            <div class="quest-meta">
+              <span>${richIcons(escapeHtml(liveBoss.reward_summary || ''))}</span>
+              <span class="quest-heroes">${bHeroes}</span>
+            </div>`;
+          document.getElementById('btnRallyBossNow').onclick = () => rallyAllToBoss();
+        } else {
+          bossCardEl.className = 'boss-raid-card calm';
+          bossCardEl.innerHTML = `
+            <div class="boss-head-row" style="color:#e2e8f0">
+              <span>🐉 Eventos Épicos <small style="color:#94a3b8">(${bDone} derrotado${bDone === 1 ? '' : 's'})</small></span>
+              <button class="quest-spawn-btn" id="btnSummonBossCard" type="button" title="Despertar un Jefe Épico cooperativo en la frontera">🐉 Invocar Coloso</button>
+            </div>`;
+          document.getElementById('btnSummonBossCard').onclick = () => spawnEpicBoss();
+        }
+      }
+    }
+
+    const relicCatalog = data.state.relic_catalog || [];
+    const unlockedRelics = data.state.unlocked_relics || [];
+    const relicShelfEl = document.getElementById('relicShelf');
+    const relicCountEl = document.getElementById('relicCountLbl');
+    if (relicCountEl) relicCountEl.textContent = `${unlockedRelics.length}/${relicCatalog.length || 8}`;
+    if (relicShelfEl) {
+      const rSig = unlockedRelics.join(',');
+      if (relicShelfEl.dataset.sig !== rSig) {
+        relicShelfEl.dataset.sig = rSig;
+        relicShelfEl.innerHTML = relicCatalog.map(r => {
+          const has = unlockedRelics.includes(r.id);
+          return `<div class="relic-slot ${has ? 'unlocked' : ''}" title="${escapeHtml(r.icon)} ${escapeHtml(r.name)} · ${escapeHtml(r.bonus)}">${escapeHtml(r.icon)}<small>${escapeHtml(r.name.split(' ')[0])}</small></div>`;
+        }).join('');
+      }
+    }
+
+    const achievs = data.state.achievements || [];
+    const achievStripEl = document.getElementById('achievStrip');
+    const achievCountEl = document.getElementById('achievCountLbl');
+    if (achievCountEl) achievCountEl.textContent = `${achievs.filter(a => a.unlocked).length}/${achievs.length || 8}`;
+    if (achievStripEl) {
+      const aSig = achievs.map(a => (a.unlocked ? '1' : '0')).join('');
+      if (achievStripEl.dataset.sig !== aSig) {
+        achievStripEl.dataset.sig = aSig;
+        achievStripEl.innerHTML = achievs.map(a =>
+          `<div class="achiev-slot ${a.unlocked ? 'unlocked' : ''}" title="${escapeHtml(a.icon)} ${escapeHtml(a.name)}: ${escapeHtml(a.desc)}">${escapeHtml(a.icon)}<small>${escapeHtml(a.name.split(' ')[0])}</small></div>`
+        ).join('');
+      }
     }
 
     // Open-World Quest Board (reconciled cleanly without click races)
@@ -3629,7 +4665,7 @@
               <div class="quest-desc">${escapeHtml(q.desc)}</div>
               <div class="mini-bar"><div style="width:${pct}%;background:${q.elite ? '#fbbf24' : '#34d399'}"></div></div>
               <div class="quest-meta">
-                <span>${escapeHtml(q.reward_summary)}</span>
+                <span>${richIcons(escapeHtml(q.reward_summary))}</span>
                 <span class="quest-heroes">${heroes}</span>
               </div>
             </div>`;
@@ -3658,7 +4694,7 @@
     }
 
     document.getElementById('eventList').innerHTML = (data.events || []).map(ev =>
-      `<div class="ev-item ${escapeHtml(ev.action)}">${escapeHtml(ev.emoji)} ${escapeHtml(ev.message || ev.action)}</div>`
+      `<div class="ev-item ${escapeHtml(ev.action)}">${richIcons(escapeHtml(ev.emoji))} ${richIcons(escapeHtml(ev.message || ev.action))}</div>`
     ).join('');
   }
 
@@ -3729,7 +4765,7 @@
         <div style="padding:6px 4px;font-size:12px;line-height:1.5;color:#cbd5e1">
           <p style="margin:0 0 8px">Tipos de <code class="inline-code">kind</code> con reacción visual inmediata en el mapa y persistencia en <code class="inline-code">world_state.external_signal</code> (JSONB) + <code class="inline-code">npc_events</code>:</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-            <code class="inline-code">"rain"</code> · <code class="inline-code">"festival"</code> · <code class="inline-code">"aurora"</code> · <code class="inline-code">"supply"</code> · <code class="inline-code">"sun"</code> · <code class="inline-code">"iot"</code>
+            <code class="inline-code">"rain"</code> · <code class="inline-code">"festival"</code> · <code class="inline-code">"aurora"</code> · <code class="inline-code">"golden_age"</code> · <code class="inline-code">"boss"</code> · <code class="inline-code">"supply"</code> · <code class="inline-code">"sun"</code> · <code class="inline-code">"iot"</code>
           </div>
           <button class="hud-btn sql-btn" id="btnCopyCurl">📋 Copiar comando curl</button>
         </div>`;
