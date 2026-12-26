@@ -695,12 +695,15 @@ def build_procedural_layout(seed: str) -> dict[str, Any]:
 
 
 def ensure_expansion_sites(layout: dict[str, Any]) -> dict[str, Any]:
-    """Deterministically place late-era civilization monuments on dry, non-overlapping tiles."""
+    """Deterministically place late-era monuments and open-world frontier POIs on dry tiles."""
     sites = layout.get("sites")
     tn = layout.get("tile_nodes")
     if not isinstance(sites, dict) or not isinstance(tn, dict):
         return layout
-    required = ("academy", "observatory", "airship_dock", "citadel", "astral_spire")
+    required = (
+        "academy", "observatory", "airship_dock", "citadel", "astral_spire",
+        "ruins", "crystal_cave", "ranger_camp", "forest_shrine",
+    )
     if all(k in sites for k in required):
         return layout
 
@@ -729,15 +732,20 @@ def ensure_expansion_sites(layout: dict[str, Any]) -> dict[str, Any]:
                 return False
         return True
 
-    specs = [
-        ("academy",      3.2, 3.2, tn.get("tower") or tn["hub"],        "tower"),
-        ("observatory",  3.2, 3.2, tn.get("wonder") or tn["quarry"],    "wonder"),
-        ("airship_dock", 3.2, 5.0, tn.get("east_village") or tn["hub"], "east_village"),
-        ("citadel",      4.2, 5.5, tn.get("hub"),                       "hub"),
-        ("astral_spire", 4.0, 4.2, tn.get("wonder") or tn["torii"],     "wonder"),
+    specs: list[tuple[str, float, float, Any, str | None]] = [
+        ("academy",       3.2, 3.2, tn.get("tower") or tn["hub"],        "tower"),
+        ("observatory",   3.2, 3.2, tn.get("wonder") or tn["quarry"],    "wonder"),
+        ("airship_dock",  3.2, 5.0, tn.get("east_village") or tn["hub"], "east_village"),
+        ("citadel",       4.2, 5.5, tn.get("hub"),                       "hub"),
+        ("astral_spire",  4.0, 4.2, tn.get("wonder") or tn["torii"],     "wonder"),
+        # Open-World Wilderness Points of Interest (off-road adventure landmarks!)
+        ("ruins",         3.2, 3.2, [69.0, 6.5],                         None),
+        ("crystal_cave",  3.2, 3.2, [67.0, 36.0],                        None),
+        ("ranger_camp",   3.2, 3.2, [7.5, 34.5],                         None),
+        ("forest_shrine", 3.2, 3.2, [42.0, 37.5],                        None),
     ]
     offsets = [
-        (-5.5, -1.5), (5.5, -1.5), (-5.5, 4.2), (5.5, 4.2), (0.0, -5.8), (0.0, 5.8),
+        (0.0, 0.0), (-5.5, -1.5), (5.5, -1.5), (-5.5, 4.2), (5.5, 4.2), (0.0, -5.8), (0.0, 5.8),
         (-8.5, 0.5), (8.5, 0.5), (-8.5, -4.8), (8.5, -4.8), (-8.5, 5.5), (8.5, 5.5),
         (-12.0, 2.0), (12.0, 2.0), (-12.0, -4.0), (12.0, -4.0), (0.0, 9.5), (0.0, -9.0),
     ]
@@ -747,7 +755,8 @@ def ensure_expansion_sites(layout: dict[str, Any]) -> dict[str, Any]:
             continue
         ax, ay = float(anchor[0]), float(anchor[1])
         chosen: list[float] | None = None
-        for dx, dy in offsets:
+        start_offsets = offsets if road_node is None else offsets[1:]
+        for dx, dy in start_offsets:
             cand_x = round(ax + dx - w * 0.5, 1)
             cand_y = round(ay + dy - h * 0.5, 1)
             if is_clear(cand_x, cand_y, w, h):
@@ -765,7 +774,7 @@ def ensure_expansion_sites(layout: dict[str, Any]) -> dict[str, Any]:
             chosen = [round(clamp_val(ax + 4.0, 3.0, MAP_W - 8.0), 1), round(clamp_val(ay + 3.0, 2.5, MAP_H - 8.0), 1)]
         sites[key] = chosen
         existing_pts.append((chosen[0], chosen[1]))
-        if key not in unlock_roads and road_node in tn:
+        if road_node and key not in unlock_roads and road_node in tn:
             unlock_roads[key] = _carve_road(tn[road_node][0], tn[road_node][1], chosen[0] + w * 0.5, chosen[1] + h * 0.85, horizontal_first=True)
 
     # Clear ambient perimeter grove trees directly covering expansion monument pads

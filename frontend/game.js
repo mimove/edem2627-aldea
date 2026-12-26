@@ -212,6 +212,7 @@
   let snapshot = null;
   let selectedNpcId = null;
   let prevUnlocked = null;
+  let prevQuestsDone = null;
   let lastStimTs = null;
   let seenTransits = new Set();
   let portalAnimations = [];
@@ -231,6 +232,14 @@
     { x: 160, y: 122, dir: 1, spd: 21, puffTimer: 0, palette: ['#dc2626', '#fbbf24', '#991b1b'] },
     { x: VW - 220, y: 268, dir: -1, spd: 17, puffTimer: 0.25, palette: ['#0284c7', '#e0f2fe', '#075985'] },
   ];
+  const birdFlocks = Array.from({ length: 3 }, (_, i) => ({
+    x: (i * 410 + 90) % VW,
+    y: 58 + i * 155,
+    vx: 26 + i * 4,
+    vy: (i % 2 === 0 ? 3.5 : -3.5),
+    ph: i * 1.9,
+  }));
+  const caravan = { u: 0.15, dir: 1, pause: 0, lastCoinStep: -1 };
   let lightningFlash = 0;
   let lightningBolt = null;
   let nextThunderAt = 4;
@@ -439,6 +448,11 @@
           else if (dh === 5) tctx.drawImage(IMG.floorDetail, 48, 32, 16, 16, x * 16, y * 16, 16, 16);
           else if (dh === 11) tctx.drawImage(IMG.floorDetail, 80, 32, 16, 16, x * 16, y * 16, 16, 16);
           else if (dh === 17) tctx.drawImage(IMG.floorDetail, 32, 0, 16, 16, x * 16, y * 16, 16, 16);
+          else if (dh === 23 && IMG.nature.complete && IMG.nature.naturalWidth) {
+            const flCols = [0, 48, 96];
+            const fc = flCols[(x + y + seedValue) % flCols.length];
+            tctx.drawImage(IMG.nature, fc, 160, 16, 16, x * 16, y * 16, 13, 13);
+          }
         }
       }
     }
@@ -618,9 +632,17 @@
       });
     }
     if (IMG.water.complete && IMG.water.naturalWidth) {
-      const bob = Math.round(Math.sin(t * 2.3) * 1.3);
-      const drift = built.includes('dock') ? Math.round(Math.cos(t * 0.7) * 5) : 0;
-      bctx.drawImage(IMG.water, 26 * 16, 0, 32, 16, Math.round(boat[0] * 16 + drift), Math.round(boat[1] * 16 + bob), 32, 16);
+      const bob = Math.round(Math.sin(t * 2.3) * 1.4);
+      const driftX = built.includes('dock') ? Math.round(Math.cos(t * 0.45) * 15) : Math.round(Math.cos(t * 0.3) * 4);
+      const driftY = built.includes('dock') ? Math.round(Math.sin(t * 0.9) * 4) : 0;
+      const bxPx = Math.round(boat[0] * 16 + driftX);
+      const byPx = Math.round(boat[1] * 16 + driftY + bob);
+      bctx.strokeStyle = 'rgba(224, 242, 254, 0.35)';
+      bctx.lineWidth = 1;
+      bctx.beginPath();
+      bctx.ellipse(bxPx + 16, byPx + 12, 15 + Math.sin(t * 4) * 2, 4.5, 0, 0, Math.PI * 2);
+      bctx.stroke();
+      bctx.drawImage(IMG.water, 26 * 16, 0, 32, 16, bxPx, byPx, 32, 16);
     }
 
     // Plaza stone firepit & crackling flames
@@ -684,6 +706,8 @@
         farm: [5.4, 3.2], well: [1.8, 2.0], market: [6.2, 3.0], house2: [4.0, 3.0],
         windmill: [3.2, 3.8], workshop: [4.2, 3.2], tower: [3.0, 4.4],
         dock: [2.2, 2.2], torii: [3.2, 2.4], wonder: [4.2, 4.2],
+        academy: [3.2, 3.2], observatory: [3.2, 3.2], airship_dock: [3.2, 5.0],
+        citadel: [4.2, 5.5], astral_spire: [4.0, 4.2],
         east_village: [6.0, 4.0], south_village: [6.0, 4.0],
         east_bakery: [4.5, 4.0], south_farm: [4.0, 4.0],
         east_market: [6.0, 3.0], south_workshop: [4.0, 4.0],
@@ -1247,6 +1271,185 @@
       });
     }
 
+    // 5B. OPEN-WORLD WILDERNESS FRONTIER LANDMARKS (Ruins, Crystal Cavern, Ranger Camp, Spirit Shrine!)
+    const activeQuests = state.active_quests || [];
+    if (sites.ruins) {
+      const ru = sites.ruins;
+      const hasQuest = activeQuests.some(q => q.poi === 'ruins');
+      list.push({
+        sortY: (ru[1] + 3.1) * TILE,
+        draw: () => {
+          const rx = Math.round(ru[0] * TILE), ry = Math.round(ru[1] * TILE);
+          bctx.save();
+          bctx.fillStyle = 'rgba(51, 65, 85, 0.72)';
+          bctx.fillRect(rx + 2, ry + 34, 46, 12);
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 16, 304, 32, 48, rx + 10, ry, 32, 46);
+            bctx.drawImage(IMG.house, 0, 304, 16, 48, rx - 4, ry + 6, 14, 40);
+          }
+          if (IMG.nature.complete && IMG.nature.naturalWidth) {
+            bctx.drawImage(IMG.nature, 96, 160, 16, 16, rx + 38, ry + 32, 13, 13);
+          }
+          if (hasQuest) {
+            const gl = 0.45 + 0.5 * Math.sin(t * 5);
+            bctx.fillStyle = `rgba(34, 211, 238, ${gl})`;
+            bctx.fillRect(rx + 24, ry + 18, 4, 4);
+          }
+          bctx.restore();
+        },
+      });
+    }
+
+    if (sites.crystal_cave) {
+      const cc = sites.crystal_cave;
+      list.push({
+        sortY: (cc[1] + 2.8) * TILE,
+        draw: () => {
+          const cx = Math.round(cc[0] * TILE), cy = Math.round(cc[1] * TILE);
+          if (IMG.nature.complete && IMG.nature.naturalWidth) {
+            bctx.drawImage(IMG.nature, 112, 224, 32, 32, cx + 8, cy + 4, 34, 34);
+            bctx.drawImage(IMG.nature, 16, 224, 16, 16, cx - 2, cy + 20, 16, 16);
+            bctx.drawImage(IMG.nature, 32, 224, 16, 16, cx + 34, cy + 18, 16, 16);
+            bctx.drawImage(IMG.nature, 0, 224, 16, 16, cx + 10, cy + 26, 15, 15);
+            bctx.drawImage(IMG.nature, 48, 224, 16, 16, cx + 25, cy + 27, 15, 15);
+          }
+          // Twinkling crystal reflection glint
+          const gl = Math.floor(t * 4) % 4;
+          const gPts = [[4, 24], [40, 22], [16, 30], [31, 31]][gl];
+          bctx.fillStyle = '#ffffff';
+          bctx.fillRect(cx + gPts[0], cy + gPts[1], 2, 2);
+        },
+      });
+    }
+
+    if (sites.ranger_camp) {
+      const rc = sites.ranger_camp;
+      list.push({
+        sortY: (rc[1] + 3.0) * TILE,
+        draw: () => {
+          const rx = Math.round(rc[0] * TILE), ry = Math.round(rc[1] * TILE);
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 0, 112, 48, 48, rx, ry, 44, 42);
+          }
+          if (IMG.element.complete && IMG.element.naturalWidth) {
+            bctx.drawImage(IMG.element, 64, 48, 32, 32, rx + 36, ry + 18, 22, 22);
+          }
+          bctx.fillStyle = '#44403c';
+          bctx.beginPath();
+          bctx.ellipse(rx + 22, ry + 45, 5.5, 3.2, 0, 0, Math.PI * 2);
+          bctx.fill();
+          if (IMG.fire.complete && IMG.fire.naturalWidth) {
+            const ff = Math.floor(t * 11) % 8;
+            bctx.drawImage(IMG.fire, ff * 8, 0, 8, 12, rx + 18, ry + 35, 8, 11);
+          }
+        },
+      });
+    }
+
+    if (sites.forest_shrine) {
+      const fs = sites.forest_shrine;
+      list.push({
+        sortY: (fs[1] + 2.8) * TILE,
+        draw: () => {
+          const fx = Math.round(fs[0] * TILE), fy = Math.round(fs[1] * TILE);
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 48, 336, 32, 32, fx + 8, fy + 8, 28, 28);
+            bctx.drawImage(IMG.house, 80, 336, 32, 32, fx + 34, fy + 10, 24, 24);
+          }
+          if (IMG.nature.complete && IMG.nature.naturalWidth) {
+            bctx.drawImage(IMG.nature, 0, 160, 16, 16, fx - 2, fy + 22, 14, 14);
+            bctx.drawImage(IMG.nature, 48, 160, 16, 16, fx + 54, fy + 22, 14, 14);
+          }
+        },
+      });
+    }
+
+    // ACTIVE OPEN-WORLD QUEST BEACONS (Pulsing RPG Rings & Shimmering Pillars on the Map!)
+    activeQuests.forEach(q => {
+      list.push({
+        sortY: (q.ty + 0.6) * TILE,
+        draw: () => {
+          const qx = Math.round(q.tx * TILE), qy = Math.round(q.ty * TILE);
+          const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
+          bctx.save();
+          // Pulsing RPG ground target rings
+          bctx.strokeStyle = q.elite
+            ? `rgba(251, 191, 36, ${0.55 + 0.35 * pulse})`
+            : `rgba(52, 211, 153, ${0.5 + 0.35 * pulse})`;
+          bctx.lineWidth = 1.5;
+          bctx.beginPath();
+          bctx.ellipse(qx, qy + 4, 14 + pulse * 4, 6 + pulse * 1.8, 0, 0, Math.PI * 2);
+          bctx.stroke();
+
+          // Translucent vertical adventure beacon column
+          const colGrad = bctx.createLinearGradient(qx, qy + 4, qx, qy - 54);
+          colGrad.addColorStop(0, q.elite ? 'rgba(251, 191, 36, 0.32)' : 'rgba(52, 211, 153, 0.28)');
+          colGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+          bctx.fillStyle = colGrad;
+          bctx.fillRect(qx - 5, qy - 54, 10, 58);
+
+          // Progress arc when heroes have partially solved multi-step quest
+          if (q.steps_done > 0 && q.steps_needed > 1) {
+            bctx.strokeStyle = '#fde047';
+            bctx.lineWidth = 2;
+            bctx.beginPath();
+            bctx.arc(qx, qy - 12, 8, -Math.PI / 2, -Math.PI / 2 + (q.steps_done / q.steps_needed) * Math.PI * 2);
+            bctx.stroke();
+          }
+          bctx.restore();
+        },
+      });
+    });
+
+    // WANDERING MERCHANT OX-CARAVAN cruising the Valley Roads once Market is unlocked!
+    if (built.includes('market') && layout.tile_nodes?.west && layout.tile_nodes?.hub && layout.tile_nodes?.east) {
+      if (caravan.pause > 0) {
+        caravan.pause -= dt;
+      } else {
+        caravan.u += caravan.dir * dt * 0.032;
+        if (caravan.u >= 1) { caravan.u = 1; caravan.dir = -1; caravan.pause = 2.5; }
+        if (caravan.u <= 0) { caravan.u = 0; caravan.dir = 1; caravan.pause = 2.5; }
+        const hubStop = Math.floor(caravan.u * 20);
+        if (hubStop === 10 && caravan.lastCoinStep !== 10) {
+          caravan.lastCoinStep = 10;
+          caravan.pause = 2.2;
+          spawnBurst(layout.tile_nodes.hub[0] * TILE, layout.tile_nodes.hub[1] * TILE - 6, 'coin', 4);
+        } else if (hubStop !== 10) {
+          caravan.lastCoinStep = hubStop;
+        }
+      }
+      const wPt = layout.tile_nodes.west, hPt = layout.tile_nodes.hub, ePt = layout.tile_nodes.east;
+      const segU = caravan.u < 0.5 ? caravan.u * 2 : (caravan.u - 0.5) * 2;
+      const pA = caravan.u < 0.5 ? wPt : hPt;
+      const pB = caravan.u < 0.5 ? hPt : ePt;
+      const cxTile = pA[0] + (pB[0] - pA[0]) * segU;
+      const cyTile = pA[1] + (pB[1] - pA[1]) * segU + 0.35;
+      const facingDir = (pB[0] - pA[0]) * caravan.dir >= 0 ? 1 : -1;
+      list.push({
+        sortY: cyTile * TILE + 6,
+        draw: () => {
+          const cpx = Math.round(cxTile * TILE), cpy = Math.round(cyTile * TILE);
+          bctx.save();
+          // Pack Ox pulling the laden merchant cart
+          if (IMG.cow.complete && IMG.cow.naturalWidth) {
+            const wf = caravan.pause > 0 ? 0 : (Math.floor(t * 6) % 2);
+            bctx.save();
+            bctx.translate(cpx + facingDir * 11, cpy - 12);
+            bctx.scale(facingDir, 1);
+            bctx.drawImage(IMG.cow, wf * 16, 0, 16, 16, -8, 0, 16, 16);
+            bctx.restore();
+          }
+          if (IMG.element.complete && IMG.element.naturalWidth) {
+            bctx.drawImage(IMG.element, 32, 48, 32, 32, cpx - 11 - facingDir * 6, cpy - 18, 22, 22);
+          }
+          if (IMG.chest.complete && IMG.chest.naturalWidth) {
+            bctx.drawImage(IMG.chest, 0, 0, 16, 14, cpx - 6 - facingDir * 6, cpy - 17, 11, 10);
+          }
+          bctx.restore();
+        },
+      });
+    }
+
     // 6. Frontier Satellite Settlements (East & South Villages + Multi-Level Expansion!)
     const ev = sites.east_village || [49, 6];
     const sv = sites.south_village || [17, 27];
@@ -1652,6 +1855,15 @@
         spawnBurst(px, py - 15, 'coin', 1);
         SFX.coin();
       }
+    } else if (npc.working && (act === 'quest' || act === 'explore')) {
+      col = (Math.floor(t * 3.8) % 2 === 0) ? 3 : 1;
+      row = col === 3 ? 6 : 0;
+      bobY = Math.round(Math.sin(t * 8) * 1.0);
+      sm.workClock += dt;
+      if (Math.floor(sm.workClock * 2.2) !== sm.lastStrike) {
+        sm.lastStrike = Math.floor(sm.workClock * 2.2);
+        spawnBurst(px, py - 15, act === 'quest' ? 'gold' : 'crop', 2);
+      }
     } else if (npc.working && act === 'research') {
       col = (Math.floor(t * 3.0) % 2 === 0) ? 3 : 1;
       row = col === 3 ? 6 : 0;
@@ -1722,6 +1934,15 @@
     if (npc.working && act === 'fish' && npc.action_progress > 0.68 && IMG.foodFish.complete) {
       const jumpY = Math.round(Math.sin(t * 14) * 3);
       bctx.drawImage(IMG.foodFish, 0, 0, 16, 16, px + (sm.dir === 2 ? -18 : 10), py - 12 + jumpY, 12, 12);
+    }
+
+    if (npc.working && (act === 'quest' || act === 'explore')) {
+      // Glowing Golden Explorer Lantern & Compass held up in the wilderness!
+      const ly = py - 7 + Math.round(Math.sin(t * 7) * 1);
+      bctx.fillStyle = '#92400e';
+      bctx.fillRect(px + 5, ly - 2, 4, 2);
+      bctx.fillStyle = '#fde047';
+      bctx.fillRect(px + 5, ly, 4, 4);
     }
 
     if (npc.working && act === 'research') {
@@ -2010,6 +2231,10 @@
       if (built.includes('airship_dock') && sites.airship_dock) punchLight((sites.airship_dock[0] + 1.5) * TILE, (sites.airship_dock[1] + 1.0) * TILE, 44);
       if (built.includes('citadel') && sites.citadel) punchLight((sites.citadel[0] + 2.0) * TILE, (sites.citadel[1] + 2.5) * TILE, 62, 0.34);
       if (built.includes('astral_spire') && sites.astral_spire) punchLight((sites.astral_spire[0] + 2.0) * TILE, (sites.astral_spire[1] + 1.5) * TILE, 72, 0.38, '192, 132, 252');
+      if (sites.ranger_camp) punchLight((sites.ranger_camp[0] + 1.4) * TILE, (sites.ranger_camp[1] + 2.6) * TILE, 38, 0.28);
+      if (sites.crystal_cave) punchLight((sites.crystal_cave[0] + 1.5) * TILE, (sites.crystal_cave[1] + 1.5) * TILE, 36, 0.24, '192, 132, 252');
+      if (sites.forest_shrine) punchLight((sites.forest_shrine[0] + 1.5) * TILE, (sites.forest_shrine[1] + 1.5) * TILE, 32, 0.22, '52, 211, 153');
+      (state.active_quests || []).forEach(q => punchLight(q.tx * TILE, q.ty * TILE, 42, 0.28, q.elite ? '253, 224, 71' : '52, 211, 153'));
       if (built.includes('east_village') && sites.east_village) punchLight((sites.east_village[0] + 3.0) * TILE, (sites.east_village[1] + 2.5) * TILE, 58);
       if (built.includes('south_village') && sites.south_village) punchLight((sites.south_village[0] + 3.0) * TILE, (sites.south_village[1] + 2.5) * TILE, 58);
       if (built.includes('workshop') && sites.workshop) {
@@ -2372,6 +2597,42 @@
       bctx.restore();
     });
 
+    // SOARING DAYTIME BIRD FLOCKS & DAWN WATERFALL MIST (Open-World Atmosphere!)
+    if (weather !== 'rain' && h >= 6.0 && h <= 19.5) {
+      birdFlocks.forEach(bf => {
+        bf.x += bf.vx * dt;
+        bf.y += bf.vy * dt;
+        if (bf.x > VW + 50) { bf.x = -40; bf.y = 55 + Math.random() * (VH - 150); }
+        if (bf.y < 35 || bf.y > VH - 55) bf.vy *= -1;
+        for (let bi = 0; bi < 3; bi++) {
+          const bx = Math.round(bf.x - bi * 9);
+          const by = Math.round(bf.y + (bi === 1 ? -6 : bi * 4));
+          const wing = Math.sin(t * 9.5 + bf.ph + bi) > 0 ? -2 : 1;
+          // Tiny soft bird shadow on meadow below
+          bctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+          bctx.fillRect(bx - 2, by + 26, 4, 2);
+          // Crisp pixel bird V-wings
+          bctx.fillStyle = '#f8fafc';
+          bctx.fillRect(bx - 2, by + wing, 2, 1.5);
+          bctx.fillRect(bx + 1, by + wing, 2, 1.5);
+          bctx.fillStyle = '#475569';
+          bctx.fillRect(bx - 0.5, by, 2, 1.5);
+        }
+      });
+    }
+    if (h >= 5.2 && h <= 9.2 && sites.waterfall) {
+      const wfx = (sites.waterfall[0] + 1.5) * TILE;
+      const wfy = (sites.waterfall[1] + 2.8) * TILE;
+      for (let mi = 0; mi < 3; mi++) {
+        const mx = wfx + Math.sin(t * 0.7 + mi * 2.1) * 18;
+        const my = wfy + Math.cos(t * 0.5 + mi) * 5;
+        bctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
+        bctx.beginPath();
+        bctx.ellipse(mx, my, 16, 6, 0, 0, Math.PI * 2);
+        bctx.fill();
+      }
+    }
+
     // Golden Solar Ascension Stardust floating gently across the empire!
     if (techs.includes('solar_ascension') || eraTier >= 8) {
       for (let gi = 0; gi < 22; gi++) {
@@ -2391,11 +2652,23 @@
     mctx.drawImage(terrainBuf, 0, 0, mw, mh);
 
     const sx = mw / VW, sy = mh / VH;
-    // Portal beacon on minimap
+    // Portal beacon & Active Open-World Quest beacons on minimap!
     if (layout.tile_nodes?.portal) {
       mctx.fillStyle = '#22d3ee';
       mctx.fillRect(Math.round(layout.tile_nodes.portal[0] * TILE * sx) - 2, Math.round(layout.tile_nodes.portal[1] * TILE * sy) - 2, 4, 4);
     }
+    const pulseMini = 0.5 + 0.5 * Math.sin(performance.now() * 0.007);
+    (snapshot.state?.active_quests || []).forEach(q => {
+      const qmx = Math.round(q.tx * TILE * sx);
+      const qmy = Math.round(q.ty * TILE * sy);
+      mctx.strokeStyle = q.elite ? `rgba(251, 191, 36, ${0.5 + 0.5 * pulseMini})` : `rgba(52, 211, 153, ${0.5 + 0.5 * pulseMini})`;
+      mctx.lineWidth = 1;
+      mctx.beginPath();
+      mctx.arc(qmx, qmy, 3.5 + pulseMini * 2, 0, Math.PI * 2);
+      mctx.stroke();
+      mctx.fillStyle = q.elite ? '#fde047' : '#34d399';
+      mctx.fillRect(qmx - 1.5, qmy - 1.5, 3, 3);
+    });
 
     // Villager & visitor dots on minimap
     snapshot.npcs.forEach(n => {
@@ -2516,6 +2789,10 @@
     if (built.includes('astral_spire') && sites.astral_spire) signs.push({ label: '☄️ Obelisco Cósmico', sub: '+75% XP global y pilar astral', task: 'research', tx: sites.astral_spire[0] + 2.0, ty: sites.astral_spire[1] + 0.4, r: 4.0, cyan: true });
     if (built.includes('east_village')) signs.push({ label: `🏘️ Aldea Este Nv.${buildingLevel('east_village')}`, sub: 'Asentamiento y mercado', task: 'trade', tx: sites.east_village[0] + 4.0, ty: sites.east_village[1] + 0.5, r: 5.2 });
     if (built.includes('south_village')) signs.push({ label: `🏘️ Aldea Sur Nv.${buildingLevel('south_village')}`, sub: 'Asentamiento agrícola y cantera', task: 'farm', tx: sites.south_village[0] + 4.0, ty: sites.south_village[1] + 0.5, r: 5.2 });
+    if (sites.ruins) signs.push({ label: '🗿 Ruinas Ancestrales', sub: 'Clic dcho. → explorar frontera', tx: sites.ruins[0] + 1.5, ty: sites.ruins[1] + 0.3, r: 3.4, cyan: true });
+    if (sites.crystal_cave) signs.push({ label: '💎 Gruta de Cristales', sub: 'Clic dcho. → explorar geodas', tx: sites.crystal_cave[0] + 1.5, ty: sites.crystal_cave[1] + 0.3, r: 3.4, cyan: true });
+    if (sites.ranger_camp) signs.push({ label: '⛺ Campamento Fronterizo', sub: 'Puesto salvaje de exploradores', tx: sites.ranger_camp[0] + 1.5, ty: sites.ranger_camp[1] + 0.3, r: 3.4 });
+    if (sites.forest_shrine) signs.push({ label: '🐸 Altar del Espíritu', sub: 'Santuario antiguo del bosque', tx: sites.forest_shrine[0] + 1.5, ty: sites.forest_shrine[1] + 0.3, r: 3.4 });
 
     const nxt = st.next_building;
     const bProg = nxt && (st.build_progress || {})[nxt.id];
@@ -2528,6 +2805,20 @@
     }
     (st.map_bonuses || []).forEach(mb => {
       signs.push({ label: mb.label, tx: mb.tx, ty: mb.ty - 1.5, r: 2.6, gold: true, bonusId: mb.id, always: true });
+    });
+    (st.active_quests || []).forEach(q => {
+      const heroTag = (q.assigned_npcs && q.assigned_npcs.length) ? ` · 🏃${q.assigned_npcs.join(',')}` : ' · ¡clic!';
+      signs.push({
+        label: `⚔️ ${q.icon} ${q.title} (${q.steps_done}/${q.steps_needed})${heroTag}`,
+        sub: `${q.reward_summary}`,
+        tx: q.tx,
+        ty: q.ty - 1.9,
+        r: 3.2,
+        gold: Boolean(q.elite),
+        cyan: !q.elite,
+        questId: q.id,
+        always: true,
+      });
     });
 
     let hoveredSign = null;
@@ -2544,14 +2835,23 @@
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const placedSigns = [];
     signs.forEach(s => {
       const isHov = hoveredSign === s;
       if (!showAllLabels && !s.always && !isHov) return;
-      const sx = rect.x + s.tx * TILE * rect.scale;
-      const sy = rect.y + (s.ty - (isHov ? 0.5 : 0)) * TILE * rect.scale;
       const text = isHov && s.sub ? `${s.label} · ${s.sub}` : s.label;
       ctx.font = isHov ? '700 10.5px -apple-system, sans-serif' : '700 9.5px -apple-system, sans-serif';
       const sw = ctx.measureText(text).width + 12;
+      const rawSx = rect.x + s.tx * TILE * rect.scale;
+      const rawSy = rect.y + (s.ty - (isHov ? 0.5 : 0)) * TILE * rect.scale;
+      const sx = Math.max(rect.leftPad + sw / 2 + 4, Math.min(rect.leftPad + rect.availW - sw / 2 - 6, rawSx));
+      let sy = Math.max(rect.topPad + 10, Math.min(rect.topPad + rect.availH - 12, rawSy));
+      for (const ps of placedSigns) {
+        if (Math.abs(ps.x - sx) < (ps.w + sw) * 0.5 + 4 && Math.abs(ps.y - sy) < 18) {
+          sy = Math.max(rect.topPad + 10, ps.y - 19);
+        }
+      }
+      placedSigns.push({ x: sx, y: sy, w: sw });
       ctx.fillStyle = s.gold ? 'rgba(69, 26, 3, 0.92)' : (s.cyan ? 'rgba(8, 51, 68, 0.92)' : 'rgba(15, 23, 42, 0.86)');
       ctx.strokeStyle = isHov ? '#fbbf24' : (s.gold ? 'rgba(251, 191, 36, 0.82)' : (s.cyan ? 'rgba(34, 211, 238, 0.72)' : 'rgba(255, 255, 255, 0.2)'));
       ctx.lineWidth = isHov ? 1.3 : 1;
@@ -2614,6 +2914,8 @@
         : n.current_action === 'farm' ? '🌾'
         : n.current_action === 'fish' ? '🎣'
         : n.current_action === 'research' ? '🔮'
+        : n.current_action === 'quest' ? '⚔️'
+        : n.current_action === 'explore' ? '🧭'
         : n.current_action === 'build' ? '🏗️'
         : n.current_action === 'trade' ? '🪙'
         : (n.boost_ticks > 0 ? '⚡' : (n.slow ? '😩' : '')));
@@ -2711,6 +3013,33 @@
     }
   }
 
+  async function assignQuestToNpc(questId, npcId = null, sx = null, sy = null) {
+    if (sx != null) ripples.push({ x: sx, y: sy, r: 7, a: 1.0, green: true });
+    try {
+      const res = await fetch(`/api/quests/${encodeURIComponent(questId)}/assign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ npc_id: npcId }),
+      });
+      if (res.ok) {
+        SFX.fanfare();
+        updateHud(await res.json());
+      }
+    } catch {}
+  }
+
+  async function sendExploreCmd(npcId, tx, ty, sx = null, sy = null) {
+    if (sx != null) ripples.push({ x: sx, y: sy, r: 6, a: 1.0, green: true });
+    try {
+      const res = await fetch(`/api/npcs/${encodeURIComponent(npcId)}/interact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: 'explore', tx, ty }),
+      });
+      if (res.ok) updateHud(await res.json());
+    } catch {}
+  }
+
   async function claimMapBonus(bonus, sx, sy) {
     if (sx != null) ripples.push({ x: sx, y: sy, r: 6, a: 1.0 });
     spawnBurst(bonus.tx * TILE, bonus.ty * TILE, 'coin', 14);
@@ -2738,7 +3067,10 @@
       const tx = (e.clientX - rect.x) / (TILE * rect.scale);
       const ty = (e.clientY - rect.y) / (TILE * rect.scale);
       hoverWorld = (tx >= 0 && tx <= MAP_W && ty >= 0 && ty <= MAP_H) ? { tx, ty } : null;
-      const overBonus = hoverWorld && (snapshot.state?.map_bonuses || []).some(mb => Math.hypot(mb.tx - tx, mb.ty - ty) < 2.2);
+      const overBonus = hoverWorld && (
+        (snapshot.state?.map_bonuses || []).some(mb => Math.hypot(mb.tx - tx, mb.ty - ty) < 2.2)
+        || (snapshot.state?.active_quests || []).some(q => Math.hypot(q.tx - tx, q.ty - ty) < 2.8)
+      );
       canvas.style.cursor = cam.dragging ? 'grabbing' : (overBonus ? 'pointer' : 'grab');
     } else if (!cam.dragging) {
       hoverWorld = null;
@@ -2765,10 +3097,15 @@
     const tx = (e.clientX - rect.x) / (TILE * rect.scale);
     const ty = (e.clientY - rect.y) / (TILE * rect.scale);
 
-    // 1. Check clickable map treasures / golden fish schools first!
+    // 1. Check clickable map treasures / golden fish schools / active quest beacons first!
     const hitBonus = (snapshot.state?.map_bonuses || []).find(mb => Math.hypot(mb.tx - tx, mb.ty - ty) < 2.4);
     if (hitBonus) {
       claimMapBonus(hitBonus, e.clientX, e.clientY);
+      return;
+    }
+    const hitQuest = (snapshot.state?.active_quests || []).find(q => Math.hypot(q.tx - tx, (q.ty - 0.6) - ty) < 2.9);
+    if (hitQuest) {
+      assignQuestToNpc(hitQuest.id, selectedNpcId, e.clientX, e.clientY);
       return;
     }
 
@@ -2789,7 +3126,7 @@
       else updateHud(snapshot);
     }
   });
-  // RTS Right-Click on any map district to command selected villager!
+  // RTS Right-Click: dispatch to Quest, Town District job, OR Free Open-World Wilderness Exploration!
   canvas.addEventListener('contextmenu', e => {
     e.preventDefault();
     if (!snapshot || !selectedNpcId) return;
@@ -2798,6 +3135,15 @@
     const rect = getScreenRect();
     const tx = (e.clientX - rect.x) / (TILE * rect.scale);
     const ty = (e.clientY - rect.y) / (TILE * rect.scale);
+
+    // Priority 1: Right-click near an active Open-World Quest!
+    const nearQuest = (snapshot.state?.active_quests || []).find(q => Math.hypot(q.tx - tx, q.ty - ty) < 3.6);
+    if (nearQuest) {
+      assignQuestToNpc(nearQuest.id, selectedNpcId, e.clientX, e.clientY);
+      return;
+    }
+
+    // Priority 2: Right-click near a town work district
     const targets = [
       ['forest', 'chop'], ['quarry', 'mine'], ['farm', 'farm'],
       ['dock', 'fish'], ['market', 'trade'], ['workshop', 'build'],
@@ -2811,8 +3157,13 @@
       const d = Math.hypot(pt[0] - tx, pt[1] - ty);
       if (d < bestD) { bestD = d; bestTask = task; }
     });
-    ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 1.0, green: true });
-    sendNpcCmd(selectedNpcId, 'assign', bestTask);
+    if (bestD <= 6.2) {
+      ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 1.0, green: true });
+      sendNpcCmd(selectedNpcId, 'assign', bestTask);
+    } else if (tx >= 2 && tx <= MAP_W - 2 && ty >= 2 && ty <= MAP_H - 2) {
+      // Priority 3: Free off-road Open-World Wilderness Exploration!
+      sendExploreCmd(selectedNpcId, tx, ty, e.clientX, e.clientY);
+    }
   });
   canvas.addEventListener('dblclick', () => {
     cam.zoom = 1.0; cam.panX = 0; cam.panY = 0; cam.followNpc = false;
@@ -2875,6 +3226,22 @@
     }
     switchSidebarTab('tech');
   };
+  document.getElementById('btnOpenQuests').onclick = () => {
+    if (document.body.classList.contains('side-collapsed')) {
+      document.body.classList.remove('side-collapsed');
+      document.getElementById('btnToggleSide').textContent = '▸';
+    }
+    switchSidebarTab('empire');
+  };
+  document.getElementById('btnSpawnQuest').onclick = async () => {
+    try {
+      const res = await fetch('/api/quests/spawn', { method: 'POST' });
+      if (res.ok) {
+        SFX.treasure();
+        updateHud(await res.json());
+      }
+    } catch {}
+  };
   document.getElementById('btnBoostBuild').onclick = async () => {
     try {
       const res = await fetch('/api/projects/boost', { method: 'POST' });
@@ -2913,6 +3280,16 @@
       SFX.fanfare();
     }
     prevUnlocked = built.slice();
+
+    const qDone = Number(data.state.quests_completed) || 0;
+    if (prevQuestsDone !== null && qDone > prevQuestsDone) {
+      const hubPos = layout?.tile_nodes?.hub || [19.5, 10.6];
+      ringBursts.push({ x: hubPos[0] * TILE, y: hubPos[1] * TILE, t: 0, dur: 0.9 });
+      spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'coin', 16);
+      spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'gold', 22);
+      SFX.treasure();
+    }
+    prevQuestsDone = qDone;
 
     // Trigger cinematic Portal departure & arrival beams!
     (data.travel?.transits || []).forEach(tr => {
@@ -3224,6 +3601,43 @@
           } catch {}
         };
       });
+    }
+
+    // Open-World Quest Board (reconciled cleanly without click races)
+    const activeQuests = data.state.active_quests || [];
+    document.getElementById('questReadyBadge').textContent = `${activeQuests.length}`;
+    document.getElementById('questDoneLbl').textContent = `${qDone} completada${qDone === 1 ? '' : 's'}`;
+    document.getElementById('btnSpawnQuest').disabled = activeQuests.length >= 3;
+
+    const questListEl = document.getElementById('questList');
+    const qSig = `${selectedNpcId}|` + activeQuests.map(q => `${q.id}:${q.steps_done}:${(q.assigned_npcs || []).join(',')}`).join('|');
+    if (questListEl.dataset.sig !== qSig) {
+      questListEl.dataset.sig = qSig;
+      if (!activeQuests.length) {
+        questListEl.innerHTML = '<div style="font-size:9.5px;color:#94a3b8;padding:4px">Explorando nuevos rumores en el valle…</div>';
+      } else {
+        const selFirst = sel ? sel.name.split(' ')[0] : 'Héroe';
+        questListEl.innerHTML = activeQuests.map(q => {
+          const pct = Math.min(100, Math.round((q.steps_done / Math.max(1, q.steps_needed)) * 100));
+          const heroes = (q.assigned_npcs && q.assigned_npcs.length) ? `🏃 ${escapeHtml(q.assigned_npcs.join(', '))}` : 'Sin asignar';
+          return `
+            <div class="quest-card ${q.elite ? 'elite' : ''}">
+              <div class="quest-top">
+                <span>${escapeHtml(q.icon)} ${escapeHtml(q.title)} <small style="color:#94a3b8">(${q.steps_done}/${q.steps_needed})</small></span>
+                <button class="quest-send-btn" data-qid="${escapeHtml(q.id)}" title="Enviar a ${escapeHtml(selFirst)} a esta misión">🎯 ${escapeHtml(selFirst)}</button>
+              </div>
+              <div class="quest-desc">${escapeHtml(q.desc)}</div>
+              <div class="mini-bar"><div style="width:${pct}%;background:${q.elite ? '#fbbf24' : '#34d399'}"></div></div>
+              <div class="quest-meta">
+                <span>${escapeHtml(q.reward_summary)}</span>
+                <span class="quest-heroes">${heroes}</span>
+              </div>
+            </div>`;
+        }).join('');
+        questListEl.querySelectorAll('.quest-send-btn').forEach(btn => {
+          btn.onclick = () => assignQuestToNpc(btn.dataset.qid, selectedNpcId);
+        });
+      }
     }
 
     const allB = [...(data.state.all_buildings || [])];

@@ -231,6 +231,21 @@ body.side-collapsed .hud-project-bar { right: 12px; }
   padding: 3.5px 8px !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
+.quest-ribbon-btn {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(245, 158, 11, 0.24)) !important;
+  border-color: rgba(52, 211, 153, 0.55) !important;
+  color: #ecfdf5 !important;
+  font-size: 9.5px !important;
+  padding: 3.5px 8px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.quest-ribbon-btn span {
+  background: rgba(15, 23, 42, 0.65);
+  padding: 0.5px 4.5px;
+  border-radius: 999px;
+  margin-left: 3px;
+  color: #fde68a;
+}
 .tech-ribbon-btn span {
   background: rgba(15, 23, 42, 0.65);
   padding: 0.5px 4.5px;
@@ -819,6 +834,105 @@ body.side-collapsed .hud-side {
   padding: 1.5px 6px;
   border-radius: 999px;
   white-space: nowrap;
+}
+
+/* OPEN-WORLD QUEST BOARD */
+.quest-board-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.quest-board-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.42), rgba(15, 23, 42, 0.85));
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  border-radius: 9px;
+  padding: 6px 8px;
+}
+.quest-board-head strong {
+  display: block;
+  font-size: 10.5px;
+  color: #ecfdf5;
+}
+.quest-board-head small {
+  font-size: 8.8px;
+  color: #a7f3d0;
+}
+.quest-spawn-btn {
+  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #ecfdf5;
+  border-radius: 6px;
+  padding: 3.5px 7px;
+  font-size: 9.2px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.quest-spawn-btn:hover:not(:disabled) { filter: brightness(1.2); }
+.quest-spawn-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.quest-card {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: 9px;
+  padding: 6.5px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.quest-card.elite {
+  border-color: rgba(251, 191, 36, 0.62);
+  background: linear-gradient(145deg, rgba(120, 53, 15, 0.24), rgba(15, 23, 42, 0.72));
+}
+.quest-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.2px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.quest-send-btn {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.32), rgba(16, 185, 129, 0.28));
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+  border-radius: 6px;
+  padding: 2.5px 6.5px;
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.quest-send-btn:hover { filter: brightness(1.2); }
+.quest-desc {
+  font-size: 9px;
+  color: #cbd5e1;
+  line-height: 1.25;
+}
+.quest-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8.8px;
+  font-weight: 700;
+  color: #fde68a;
+}
+.quest-heroes {
+  color: #6ee7b7;
+}
+.empire-sec-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #94a3b8;
+  margin-top: 4px;
+  padding-left: 2px;
 }
 .side-tab small {
   font-size: 9px;
