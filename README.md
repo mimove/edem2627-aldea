@@ -13,6 +13,8 @@ No existe un *boilerplate* recortado aparte: **toda la clase parte de esta aldea
 1. **[Aldea local y PostgreSQL](docs/01-aldea-postgresql.md):** genera tu propio mundo procedural por semilla, despliega los contenedores y consulta sus datos manualmente con `psql` o DBeaver.
 2. **[Aldeas conectadas mediante una VM](docs/02-aldeas-conectadas.md):** despliega una segunda aldea con distinto mapa en VirtualBox y envía habitantes entre mundos a través del Portal.
 
+Si la VM deja de responder, consulta el [diagnóstico de red y recuperación del adaptador](docs/02-aldeas-conectadas.md#la-vm-deja-de-responder-adaptador-de-red-bloqueado).
+
 Después podrás proponer mejoras y otros usos con ayuda de IA siguiendo el flujo colaborativo de este repositorio.
 
 ---
@@ -45,11 +47,11 @@ docker compose up --build
 
 Abre en tu navegador: **`http://localhost:8000`**
 
-- Usa **`1× / 2× / 4× / 8×`** arriba a la derecha para acelerar la construcción y el ciclo día/noche.
-- Haz clic en cualquier aldeano (o pulsa **`🎯 Seguir`**) para ver su **rango RPG, mascota, habilidades, enviarlo por el Portal o darle raciones y tareas**.
-- Haz clic en el **minimapa (`🗺️`)** o arrastra el lienzo para desplazarte y hacer zoom sobre cualquier distrito.
-- Pulsa **`☀ / 🌧 / 🌸 / 📦`** para disparar estímulos climáticos o drops de suministros.
-- Pulsa **`🗄️ SQL`** para abrir el **inspector PostgreSQL en vivo** y contrastar tus consultas manuales.
+- Usa **`1× / 2× / 4× / 8×`** arriba a la derecha para acelerar la construcción y el ciclo día/noche, o activa **`🔊`** para escuchar la melodía pentatónica ambiental y efectos retro.
+- **Juega directamente sobre el mapa:** haz clic izquierdo en los **hallazgos brillantes (`🎁 Cofre`, `🍯 Panal`, `🐟 Banco Dorado`)** para recoger botín extra, **clic derecho** sobre cualquier zona (bosque, cantera, huerto, puerto, mercado, plaza) para enviar allí al aldeano seleccionado al estilo RTS, o pasa el ratón sobre los edificios para inspeccionarlos sin saturar la pantalla (botón **`🏷️`** para ver todos los carteles).
+- **Invierte el oro de la aldea:** usa **`⚡ Gremio`** (`120🪙`) para contratar una caravana de materiales e impulsar la siguiente obra, o **`🎉`** (`200🪙`) para celebrar un **Gran Banquete Real** con fuegos artificiales, farolillos, banderines, comida y XP para todos los presentes.
+- Haz clic en el **minimapa (`🗺️`)** o pulsa **`🎯 Seguir`** para acompañar con la cámara a cualquier habitante.
+- Pulsa **`☀ / 🌧 / 🌸 / 📦`** para disparar tormentas con relámpagos, festivales o drops de suministros, y **`🗄️ SQL`** para abrir el **inspector PostgreSQL en vivo**.
 
 ---
 

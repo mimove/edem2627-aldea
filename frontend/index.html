@@ -4,47 +4,50 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aldea del Valle · EDEM E2E</title>
-  <link rel="stylesheet" href="/static/style.css?v=procedural-worlds-4" />
+  <link rel="stylesheet" href="/static/style.css?v=clean-hud-fx-9" />
 </head>
 <body>
   <canvas id="worldCanvas"></canvas>
 
-  <!-- TOP HUD -->
+  <!-- SLEEK SINGLE-ROW TOP HUD -->
   <header class="hud-top" id="hudTop">
     <div class="hud-title-box">
       <div class="hud-dot" id="connDot" title="Conexión SSE en tiempo real"></div>
       <div class="title-texts">
         <div class="title-line">
           <h1 id="worldName">Aldea del Valle</h1>
-          <span id="eraBadge" class="era-badge" title="Era histórica de la aldea">🌱 Asentamiento</span>
+          <span id="eraBadge" class="era-badge" title="Era histórica de la aldea">🌱 Era 1</span>
+          <span id="dbBadge" class="db-badge" title="Modo de persistencia">postgres</span>
+          <span id="evCountBadge" class="ev-badge" style="display:none">0 ev</span>
         </div>
-        <div class="hud-meta">
+        <div class="hud-subline">
           <span id="dayBadge" class="meta-clock">Día 1 · 08:30 ☀</span>
           <span id="biomeBadge" class="biome-badge">Valle Esmeralda</span>
-          <span id="dbBadge" class="db-badge">postgres</span>
-          <span id="evCountBadge" class="ev-badge" title="Eventos persistidos">0 ev</span>
         </div>
       </div>
     </div>
 
     <div class="res-bar">
-      <span class="res-pill" title="Madera (Bosque)">🪵 <strong id="resWood">0</strong></span>
-      <span class="res-pill" title="Piedra (Cantera)">🪨 <strong id="resStone">0</strong></span>
-      <span class="res-pill" title="Comida (Huerto y Pesca)">🌾 <strong id="resFood">0</strong></span>
+      <span class="res-pill" title="Madera obtenida talando en el bosque">🪵 <small class="res-lbl">Madera</small> <strong id="resWood">0</strong></span>
+      <span class="res-pill" title="Piedra extraída en la cantera">🪨 <small class="res-lbl">Piedra</small> <strong id="resStone">0</strong></span>
+      <span class="res-pill" title="Comida cosechada en el huerto y pescada en el puerto">🌾 <small class="res-lbl">Comida</small> <strong id="resFood">0</strong></span>
+      <span class="res-pill coins-pill" title="Oro total acumulado por los habitantes">🪙 <small class="res-lbl">Oro</small> <strong id="resCoins">0</strong></span>
       <span class="res-pill next-up" id="nextBuildPill" title="Siguiente proyecto de construcción">🏗️ —</span>
+      <button class="hud-btn boost-build-btn" id="btnBoostBuild" title="Caravana del Gremio (-120🪙 → +28🪵 +24🪨 e impulsar obra)">⚡ Obra</button>
+      <button class="hud-btn banquet-btn" id="btnBanquet" title="Celebrar Gran Banquete Real (-200🪙 → sacia hambre, +energía, +XP a todos y desata Festival con fuegos)">🎉</button>
     </div>
 
     <div class="hud-actions">
-      <div class="stim-group" title="Disparar estímulo externo (POST /api/stimulus)">
+      <div class="stim-group" title="Clima y eventos en vivo (POST /api/stimulus)">
         <button class="hud-btn stim-btn" data-stim="sun" title="Cielo despejado">☀</button>
-        <button class="hud-btn stim-btn" data-stim="rain" title="Tormenta de lluvia (cultivos ×2)">🌧</button>
-        <button class="hud-btn stim-btn" data-stim="festival" title="Festival del Valle (+20 ánimo)">🌸</button>
+        <button class="hud-btn stim-btn" data-stim="rain" title="Tormenta en el valle (cultivos ×2)">🌧</button>
+        <button class="hud-btn stim-btn" data-stim="festival" title="Gran Festival: fuegos artificiales, banderines, ventas ×1.5 y +ánimo">🌸</button>
         <button class="hud-btn stim-btn" data-stim="supply" title="Enviar cofre Cloud de suministros">📦</button>
       </div>
       <button class="hud-btn sql-btn" id="btnSql" title="Ver tablas PostgreSQL y consultas SQL en vivo">🗄️ SQL</button>
       <button class="hud-btn" id="btnSpeed" title="Velocidad del mundo (1× / 2× / 4× / 8×)">1×</button>
       <button class="hud-btn" id="btnPause" title="Pausar / reanudar simulación">⏸</button>
-      <button class="hud-btn" id="btnAudio" title="Efectos de sonido retro 16-bit (Web Audio)">🔇</button>
+      <button class="hud-btn" id="btnAudio" title="Música ambiental pentatónica + efectos retro (Web Audio)">🔇</button>
       <button class="hud-btn" id="btnReset" title="Reiniciar aldea a Día 1 (1 sola casa)">↺</button>
       <button class="hud-btn" id="btnToggleSide" title="Mostrar / ocultar panel lateral">▸</button>
     </div>
@@ -56,29 +59,30 @@
     <span id="connBannerText">⚠️ Conexión en vivo interrumpida con esta aldea · reconectando automáticamente…</span>
   </div>
 
-  <!-- LIVE WEBHOOK / PORTAL TOAST BANNER -->
+  <!-- LIVE WEBHOOK / PORTAL / TREASURE TOAST BANNER -->
   <div class="stim-toast" id="stimToast" style="display:none">
     <span class="stim-pulse"></span>
     <span id="stimToastText">📡 Señal recibida</span>
   </div>
 
-  <!-- FLOATING CAMERA CONTROLS + CLICKABLE PIXEL MINIMAP -->
+  <!-- FLOATING CAMERA CONTROLS + LABELS TOGGLE + PIXEL MINIMAP -->
   <div class="cam-dock">
     <div class="cam-controls">
       <button class="cam-btn" id="btnZoomIn" title="Acercar (rueda ratón)">＋</button>
       <button class="cam-btn" id="btnZoomReset" title="Ajustar mapa completo (doble clic)">⟲</button>
       <button class="cam-btn" id="btnZoomOut" title="Alejar">－</button>
+      <button class="cam-btn" id="btnLabels" title="Mostrar / ocultar carteles de todos los edificios (o pasa el ratón sobre un edificio)">🏷️</button>
       <button class="cam-btn active" id="btnMinimap" title="Mostrar / ocultar radar del mundo">🗺️</button>
     </div>
     <div class="minimap-card" id="minimapWrap">
-      <canvas id="minimapCanvas" width="160" height="92"></canvas>
-      <div class="minimap-caption" id="minimapCaption">Mapa 80×46 · clic para mover cámara</div>
+      <canvas id="minimapCanvas" width="144" height="83"></canvas>
+      <div class="minimap-caption" id="minimapCaption">Clic en radar · clic dcho. en mapa = ordenar</div>
     </div>
   </div>
 
-  <!-- RIGHT SIDEBAR -->
+  <!-- FOCUSED, TABBED RIGHT SIDEBAR -->
   <aside class="hud-side" id="hudSide">
-    <!-- Selected Villager RPG Inspector -->
+    <!-- Selected Villager Compact RPG Card -->
     <div class="inspector-card" id="inspectorCard">
       <div class="insp-header">
         <div class="portrait-box" id="inspPortraitBox">
@@ -91,8 +95,10 @@
             <span class="insp-coins" id="inspCoins">25 🪙</span>
           </div>
           <div class="insp-rank" id="inspRank">🌱 Aprendiz</div>
-          <div class="insp-role" id="inspRole">Panadera</div>
-          <div class="insp-origin" id="inspOrigin"></div>
+          <div class="insp-meta-line">
+            <span class="insp-role" id="inspRole">Panadera</span>
+            <span class="insp-origin" id="inspOrigin"></span>
+          </div>
           <div class="insp-task" id="inspTask">En la aldea</div>
         </div>
       </div>
@@ -101,50 +107,70 @@
         <div class="insp-prog-fill" id="inspProgFill"></div>
       </div>
 
-      <div class="insp-skills" id="inspSkills"></div>
+      <div class="insp-vitals" id="inspVitals">
+        <div class="iv-item" title="Hambre (baja al comer pan o raciones)">
+          <div class="iv-lbl"><span>🍖 Hambre</span><strong id="inspHungerVal">20%</strong></div>
+          <div class="mini-bar"><div id="inspHungerBar" style="width:20%;background:#fb923c"></div></div>
+        </div>
+        <div class="iv-item" title="Energía (sube al dormir o con Impulso)">
+          <div class="iv-lbl"><span>⚡ Energía</span><strong id="inspEnergyVal">80%</strong></div>
+          <div class="mini-bar"><div id="inspEnergyBar" style="width:80%;background:#38bdf8"></div></div>
+        </div>
+        <div class="iv-item" title="Ánimo (sube charlando, en el Santuario o en Festival)">
+          <div class="iv-lbl"><span>😊 Ánimo</span><strong id="inspMoodVal">90%</strong></div>
+          <div class="mini-bar"><div id="inspMoodBar" style="width:90%;background:#34d399"></div></div>
+        </div>
+      </div>
 
-      <p class="mood-help" id="inspSubInfo">Ánimo bajo: trabaja más lento y busca charlar. 💬</p>
+      <div class="insp-skills" id="inspSkills"></div>
 
       <div class="insp-btns">
         <button class="act-btn" data-cmd="greet" title="Saludar (+ánimo)">👋 Saludar</button>
-        <button class="act-btn" data-cmd="feed" title="Dar comida (-hambre)">🍙 Ración</button>
-        <button class="act-btn" data-cmd="boost" title="Impulso de velocidad (+energía)">⚡ Impulso</button>
+        <button class="act-btn" data-cmd="feed" title="Dar comida (-2🌾, -55 hambre)">🍙 Ración</button>
+        <button class="act-btn" data-cmd="boost" title="Impulso de velocidad (+50 energía)">⚡ Impulso</button>
         <button class="act-btn follow-btn" id="btnFollow" title="Seguir con la cámara a este aldeano">🎯 Seguir</button>
       </div>
-      <div class="insp-orders">
-        <span>Ordenar:</span>
-        <button class="ord-btn" data-task="chop" title="Enviar a talar al bosque">🪓</button>
-        <button class="ord-btn" data-task="mine" title="Enviar a picar a la cantera">⛏️</button>
-        <button class="ord-btn" data-task="farm" title="Enviar al huerto">🌾</button>
-        <button class="ord-btn" data-task="fish" title="Enviar a pescar al embarcadero">🎣</button>
+
+      <div class="insp-orders" title="También puedes hacer clic derecho directamente sobre una zona del mapa">
+        <button class="ord-btn" data-task="chop" title="Talar en el bosque">🪓</button>
+        <button class="ord-btn" data-task="mine" title="Picar en la cantera">⛏️</button>
+        <button class="ord-btn" data-task="farm" title="Cosechar en el huerto">🌾</button>
+        <button class="ord-btn" data-task="fish" title="Pescar en el puerto">🎣</button>
+        <button class="ord-btn" data-task="trade" title="Comerciar en el mercado">🪙</button>
         <button class="ord-btn" data-task="build" title="Priorizar construcción">🏗️</button>
-        <button class="ord-btn" data-task="sleep" title="Enviar a descansar">💤</button>
-        <button class="ord-btn" data-task="chat" title="Enviar a charlar (+ánimo)">💬</button>
+        <button class="ord-btn" data-task="sleep" title="Ir a descansar">💤</button>
+        <button class="ord-btn" data-task="chat" title="Charlar en la plaza">💬</button>
       </div>
+
       <div class="insp-orders travel-bar" id="travelControls" style="display:none">
-        <label for="travelDestination">🌀 Portal:</label>
-        <select id="travelDestination"></select>
-        <button id="btnTravel" type="button" title="Cruzar el Portal de Mundos hacia esa aldea">Viajar</button>
+        <span>🌀</span>
+        <select id="travelDestination" title="Aldea destino"></select>
+        <button id="btnTravel" type="button" title="Enviar por el Portal de Mundos">Viajar</button>
         <button id="btnReturnHome" type="button" style="display:none" title="Devolver visitante a su aldea natal">🏠 Casa</button>
       </div>
-      <div class="insp-role" id="travelStatus" aria-live="polite"></div>
+      <div class="travel-chip-row" id="travelStatus" aria-live="polite"></div>
     </div>
 
-    <!-- All Villagers Roster -->
-    <div class="side-section">
-      <div class="side-title">Habitantes <small id="rosterHint">(clic para inspeccionar)</small></div>
+    <!-- Clean Segmented Sidebar Switcher -->
+    <div class="side-tabs" role="tablist">
+      <button class="side-tab active" data-stab="npcs" type="button">👥 Aldeanos</button>
+      <button class="side-tab" data-stab="empire" type="button">🏛️ Imperio <small id="buildCountLbl">0</small></button>
+      <button class="side-tab" data-stab="events" type="button">📜 Crónica</button>
+    </div>
+
+    <!-- Tab 1: Clean Villager Cards (default active) -->
+    <div class="side-pane active" id="paneNpcs">
       <div id="npcList" class="npc-list"></div>
     </div>
 
-    <!-- Age of Empires Building Milestones -->
-    <div class="side-section">
-      <div class="side-title">Progreso Aldea <small id="buildCountLbl">0 construidos</small></div>
+    <!-- Tab 2: Village Buildings & Active Travelers -->
+    <div class="side-pane" id="paneEmpire">
       <div id="buildStrip" class="build-strip"></div>
+      <div id="awayDetailList" class="away-detail-list"></div>
     </div>
 
-    <!-- Recent DB Events -->
-    <div class="side-section events-sec">
-      <div class="side-title">Registro <code class="inline-code">npc_events</code></div>
+    <!-- Tab 3: Full-height PostgreSQL Event Chronicle -->
+    <div class="side-pane" id="paneEvents">
       <div id="eventList" class="event-list"></div>
     </div>
   </aside>
@@ -172,6 +198,6 @@
     </div>
   </section>
 
-  <script src="/static/game.js?v=procedural-worlds-4"></script>
+  <script src="/static/game.js?v=clean-hud-fx-8"></script>
 </body>
 </html>
