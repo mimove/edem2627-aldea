@@ -5,13 +5,30 @@
 Conecta la aldea del ordenador con otra aldea independiente en una VM Ubuntu. Cada una tiene su aplicación, su identificador y su PostgreSQL. Envía aldeanos desde la interfaz, consulta sus estados y observa qué ocurre si se interrumpe la red. Después se pueden añadir más aldeas configurando sus direcciones en cada participante.
 
 ```text
-Ordenador: aldea-a + PostgreSQL  <-- red puente -->  VM: aldea-b + PostgreSQL
+Ordenador: aldea-a + PostgreSQL  <-- red privada o puente -->  VM: aldea-b + PostgreSQL
                     HTTP entre aplicaciones; cada PostgreSQL es local
 ```
 
 Necesitas haber completado la [práctica local](01-aldea-postgresql.md), VirtualBox y una imagen Ubuntu Server compatible con la arquitectura de tu ordenador. Para esta práctica usa una red de laboratorio de confianza: la aplicación web y los viajes usan HTTP sin cifrado. No abras estos servicios a Internet; la conexión a Compute Engine se abordará por separado.
 
 ## 1. Crear la VM y comprobar la red
+
+### Alternativa en pruebas: red privada y NAT
+
+Para trabajar por parejas sin depender del puente Wi-Fi, cada alumno puede conectar su portátil con su VM mediante una **red solo anfitrión** (*host-only*) y usar un segundo adaptador **NAT** para dar Internet a Ubuntu. La red privada conecta el portátil con sus propias VM; no conecta directamente las VM de alumnos distintos. Esta alternativa se ha probado en un Mac con VirtualBox 7.2 y Ubuntu ARM; antes de usarla en clase hay que comprobarla también en los demás sistemas y durante una sesión prolongada.
+
+En VirtualBox, con la VM apagada:
+
+1. En el gestor de redes, crea una red solo anfitrión con DHCP. En macOS reciente selecciona **Host-Only Network**, no la opción antigua *Host-Only Adapter*. Por ejemplo, máscara `255.255.255.0`, dirección inferior `192.168.56.1` y superior `192.168.56.254`; la inferior corresponde al anfitrión. Comprueba que esa subred no coincida con otra de tu equipo. En Windows y Linux los nombres de las opciones pueden variar.
+2. Conecta un adaptador de la VM a esa red privada y otro adaptador a **NAT**. En la prueba se utilizó hardware virtual `virtio` para ambos. Arranca Ubuntu.
+3. En Ubuntu comprueba `ip -br addr` e `ip route`: debe haber una IP de la red privada y otra de NAT; la ruta por defecto debe salir por NAT. En el portátil consulta sus interfaces de red y localiza su IP en la misma red privada. En la prueba fueron `192.168.56.1` para el Mac y `192.168.56.3` para la VM; **comprueba las tuyas**, ya que DHCP puede asignar otra dirección.
+4. Verifica desde el portátil `ping -c 3 IP_PRIVADA_DE_LA_VM` y, desde Ubuntu, `ping -c 3 IP_PRIVADA_DEL_PORTATIL` y `curl -I https://example.com`. El ping puede estar bloqueado por el cortafuegos: comprueba también HTTP una vez arrancadas las aplicaciones. Si usas Docker Desktop o Colima, comprueba además que **cada contenedor de aplicación** pueda alcanzar la URL privada de la otra aldea.
+
+Si Ubuntu ya tenía una IP fija para el puente, su configuración anterior puede impedir obtener una dirección de la nueva red. Desde la consola de la VM, revisa `sudo netplan get`, `ip -br addr` y los archivos de `/etc/netplan/` antes de cambiar nada. Conserva los archivos originales, configura DHCP para ambas interfaces y evita que la interfaz privada instale una ruta por defecto; la ruta de Internet debe ser la de NAT. Los nombres de interfaz dependen de la VM. Valida con `sudo netplan generate` y comprueba la configuración efectiva tras el arranque. No copies una configuración de Netplan de otra máquina sin adaptarla.
+
+En el apartado 3, usa las **IP privadas** en `TRAVEL_PEERS`: en el portátil, la IP privada de la VM; en la VM, la IP privada del portátil. Si cambia alguna dirección, actualiza el destino correspondiente y recrea solo la aplicación. La red NAT no necesita redirección de puertos para los viajes por host-only. Para conectar aldeas entre alumnos u otras redes hará falta una topología adicional.
+
+### Opción en puente Wi-Fi
 
 1. Crea una VM Ubuntu Server en VirtualBox e instala el sistema siguiendo el asistente. Anota el usuario y la contraseña que elijas.
 2. Conecta el portátil al **router Wi-Fi del laboratorio/clase**. En la configuración de red de la VM en VirtualBox, elige **Adaptador puente** (`Bridged Adapter`) y selecciona la interfaz Wi-Fi activa del ordenador. En esta primera fase cada alumno conectará su portátil con su propia VM. Consulta la [documentación de red de VirtualBox](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/networkingdetails.html).

@@ -115,6 +115,7 @@
   const BUILD_ICONS = {
     farm: '🌾', well: '🪣', market: '🏪', house2: '🏠', windmill: '⚙️',
     workshop: '⚒️', tower: '📡', dock: '🎣', torii: '⛩️', wonder: '✨',
+    academy: '📚', observatory: '🔭', airship_dock: '🎈', citadel: '🏯', astral_spire: '☄️',
     farm_2: '🌾', market_2: '🏪', workshop_2: '⚒️',
     east_village: '🏘️', south_village: '🏘️',
     east_bakery: '🥐', south_farm: '🌻', east_market: '⚖️', south_workshop: '🔨',
@@ -176,6 +177,9 @@
       portal: () => {
         [392, 587.33, 783.99, 1174.66, 1567.98].forEach((f, i) => tone(f, 0.16, 'sine', 0.055, i * 0.055));
       },
+      aurora: () => {
+        [523.25, 659.25, 987.77, 1318.5, 1567.98].forEach((f, i) => tone(f, 0.22, 'sine', 0.05, i * 0.07));
+      },
       webhook: () => {
         [740, 987.77, 1480].forEach((f, i) => tone(f, 0.12, 'sine', 0.055, i * 0.06));
       },
@@ -192,12 +196,14 @@
     const isNight = hr >= 21 || hr < 5.5;
     const scale = w === 'festival'
       ? [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 880, 783.99]
-      : (w === 'rain'
-        ? [293.66, 349.23, 392.0, 440.0, 523.25, 440.0]
-        : (isNight ? [261.63, 329.63, 392.0, 523.25, 392.0, 329.63] : [392.0, 440.0, 523.25, 587.33, 659.25, 523.25]));
-    if (w !== 'festival' && musicIdx % 3 === 2) { musicIdx++; return; }
+      : (w === 'aurora'
+        ? [523.25, 659.25, 783.99, 987.77, 1174.66, 1318.5]
+        : (w === 'rain'
+          ? [293.66, 349.23, 392.0, 440.0, 523.25, 440.0]
+          : (isNight ? [261.63, 329.63, 392.0, 523.25, 392.0, 329.63] : [392.0, 440.0, 523.25, 587.33, 659.25, 523.25])));
+    if (w !== 'festival' && w !== 'aurora' && musicIdx % 3 === 2) { musicIdx++; return; }
     const f = scale[(musicIdx + Math.floor(Math.random() * 2)) % scale.length];
-    SFX.note(f, w === 'festival' ? 0.24 : 0.42, w === 'rain' ? 'sine' : 'triangle', w === 'festival' ? 0.025 : 0.017);
+    SFX.note(f, w === 'festival' ? 0.24 : 0.44, (w === 'rain' || w === 'aurora') ? 'sine' : 'triangle', w === 'festival' ? 0.025 : 0.018);
     musicIdx++;
   }, 460);
 
@@ -214,6 +220,17 @@
   let particles = [];
   let fireworks = [];
   let skyLanterns = [];
+  let meteors = [];
+  const cosmosStars = Array.from({ length: 82 }, (_, i) => ({
+    x: ((i * 173 + 37) % (VW - 20)) + 10,
+    y: ((i * 97 + 19) % Math.round(VH * 0.62)) + 8,
+    ph: (i * 1.37) % (Math.PI * 2),
+    big: i % 5 === 0,
+  }));
+  const airships = [
+    { x: 160, y: 122, dir: 1, spd: 21, puffTimer: 0, palette: ['#dc2626', '#fbbf24', '#991b1b'] },
+    { x: VW - 220, y: 268, dir: -1, spd: 17, puffTimer: 0.25, palette: ['#0284c7', '#e0f2fe', '#075985'] },
+  ];
   let lightningFlash = 0;
   let lightningBolt = null;
   let nextThunderAt = 4;
@@ -289,7 +306,7 @@
   function getStageMetrics() {
     const sideCollapsed = document.body.classList.contains('side-collapsed') || lastW <= 960;
     const sidePad = sideCollapsed ? 12 : 288;
-    const topPad = 56;
+    const topPad = 84;
     const botPad = 10;
     const leftPad = 12;
     const availW = Math.max(320, lastW - sidePad - leftPad);
@@ -743,35 +760,133 @@
       }
     });
 
-    // 2. STONE PORTAL ARCHWAY (🌀 Portal de Mundos!)
+    // 2. ASTRAL STARGATE SANCTUARY (🌀 Portal de Mundos Rediseñado — centrado al píxel cx = dpx + 24!)
     if (sites.portal) {
       const px = sites.portal[0], py = sites.portal[1];
       const travelActive = Boolean(snapshot?.travel?.enabled);
+      const resonant = (state.unlocked_techs || []).includes('dimensional_resonance');
       list.push({
-        sortY: (py + 2.8) * TILE,
+        sortY: (py + 3.1) * TILE,
         draw: () => {
           const dpx = Math.round(px * TILE), dpy = Math.round(py * TILE);
-          // Swirling energy vortex inside the stone archway
+          const cx = dpx + 24; // Exact horizontal center of 48px stone arch in house.png (464, 320, 48, 46)
+          const cy = dpy + 28; // Exact vertical center of inner archway opening
+          const pulse = 0.65 + 0.35 * Math.sin(t * 3.8);
           bctx.save();
-          const pulse = 0.55 + 0.35 * Math.sin(t * 4.2);
-          const grad = bctx.createRadialGradient(dpx + 32, dpy + 28, 2, dpx + 32, dpy + 28, 22);
-          grad.addColorStop(0, travelActive ? `rgba(34, 211, 238, ${0.85 * pulse})` : `rgba(167, 139, 250, ${0.38 * pulse})`);
-          grad.addColorStop(0.6, travelActive ? 'rgba(56, 189, 248, 0.35)' : 'rgba(99, 102, 241, 0.14)');
-          grad.addColorStop(1, 'rgba(14, 165, 233, 0)');
-          bctx.fillStyle = grad;
+
+          // A. Stepped Carved Stone Sanctuary Pedestal & Runic Threshold (symmetrical around cx = dpx + 24)
+          bctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
           bctx.beginPath();
-          bctx.ellipse(dpx + 32, dpy + 28, 16, 20, 0, 0, Math.PI * 2);
+          bctx.ellipse(cx, dpy + 44, 36, 11, 0, 0, Math.PI * 2);
           bctx.fill();
-          if (travelActive && IMG.aura.complete && IMG.aura.naturalWidth) {
-            const af = Math.floor(t * 9) % 6;
-            bctx.globalAlpha = 0.8;
-            bctx.drawImage(IMG.aura, af * 32, 0, 32, 32, dpx + 16, dpy + 14, 32, 32);
+
+          // Outer stone slab step (68px wide centered at cx)
+          bctx.fillStyle = '#475569';
+          bctx.fillRect(cx - 34, dpy + 35, 68, 16);
+          bctx.fillStyle = '#64748b';
+          bctx.fillRect(cx - 32, dpy + 33, 64, 15);
+          // Inner sanctuary mosaic floor
+          bctx.fillStyle = '#334155';
+          bctx.fillRect(cx - 27, dpy + 35, 54, 11);
+          // Mortar trim & front steps
+          bctx.fillStyle = '#1e293b';
+          bctx.fillRect(cx - 34, dpy + 50, 68, 2);
+          bctx.fillRect(cx - 13, dpy + 48, 26, 4);
+          bctx.fillStyle = '#94a3b8';
+          bctx.fillRect(cx - 11, dpy + 47, 22, 2);
+          bctx.fillRect(cx - 9, dpy + 50, 18, 1);
+
+          // Glowing engraved Astral Compass Ring on the stone pedestal
+          bctx.strokeStyle = travelActive
+            ? `rgba(34, 211, 238, ${0.58 + 0.3 * Math.sin(t * 4)})`
+            : `rgba(167, 139, 250, ${0.48 + 0.25 * Math.sin(t * 3)})`;
+          bctx.lineWidth = 1.2;
+          bctx.beginPath();
+          bctx.ellipse(cx, dpy + 42, 16, 5, 0, 0, Math.PI * 2);
+          bctx.stroke();
+
+          // B. Opaque Abyssal Cosmic Doorway + Swirling Galaxy Vortex INSIDE the Archway (rx=14, ry=15 fits 100% inside stone walls!)
+          bctx.save();
+          bctx.beginPath();
+          bctx.ellipse(cx, cy, 14, 15, 0, 0, Math.PI * 2);
+          bctx.clip();
+
+          bctx.fillStyle = '#050818';
+          bctx.fillRect(cx - 16, cy - 17, 32, 34);
+
+          const neb = bctx.createRadialGradient(cx, cy - 1, 1, cx, cy - 1, 15);
+          if (travelActive || resonant) {
+            neb.addColorStop(0, `rgba(224, 242, 254, ${0.96 * pulse})`);
+            neb.addColorStop(0.35, 'rgba(34, 211, 238, 0.90)');
+            neb.addColorStop(0.70, 'rgba(139, 92, 246, 0.78)');
+            neb.addColorStop(1, 'rgba(15, 23, 42, 0.98)');
+          } else {
+            neb.addColorStop(0, `rgba(196, 181, 253, ${0.90 * pulse})`);
+            neb.addColorStop(0.40, 'rgba(99, 102, 241, 0.80)');
+            neb.addColorStop(0.76, 'rgba(30, 58, 138, 0.86)');
+            neb.addColorStop(1, 'rgba(8, 12, 30, 0.98)');
+          }
+          bctx.fillStyle = neb;
+          bctx.fillRect(cx - 16, cy - 17, 32, 34);
+
+          // Twinkling stars from connected worlds inside the portal mirror
+          for (let si = 0; si < 8; si++) {
+            const ang = t * (0.7 + (si % 3) * 0.35) + si * 0.78;
+            const rad = 2 + ((si * 4.3 + t * 3.5) % 9.5);
+            const sx = cx + Math.cos(ang) * rad * 0.85;
+            const sy = cy - 1 + Math.sin(ang) * rad * 1.05;
+            bctx.fillStyle = si % 2 === 0 ? '#ffffff' : '#67e8f9';
+            bctx.fillRect(Math.round(sx), Math.round(sy), 1.5, 1.5);
+          }
+
+          // 3 Counter-rotating spiral dimensional vortex arcs
+          for (let ring = 0; ring < 3; ring++) {
+            const dirSign = ring % 2 === 0 ? 1 : -1;
+            const a0 = t * (2.6 + ring * 0.8) * dirSign + ring * 2.1;
+            bctx.strokeStyle = ring === 0
+              ? 'rgba(224, 242, 254, 0.92)'
+              : (travelActive ? 'rgba(34, 211, 238, 0.78)' : 'rgba(192, 132, 252, 0.78)');
+            bctx.lineWidth = 1.3;
+            bctx.beginPath();
+            bctx.ellipse(cx, cy - 1, 3.5 + ring * 3.2, 4.5 + ring * 3.8, 0, a0, a0 + Math.PI * 1.2);
+            bctx.stroke();
           }
           bctx.restore();
-          // Ancient stone archway sprite (house.png cols 29..32, rows 20..22)
+
+          // C. Ancient Carved Stone Archway Frame (48x46) + Flanking Jade Guardian Orb Statues symmetrically at cx ± 28!
           if (IMG.house.complete && IMG.house.naturalWidth) {
-            bctx.drawImage(IMG.house, 464, 320, 64, 48, dpx, dpy, 64, 48);
+            bctx.drawImage(IMG.house, 464, 320, 48, 46, dpx, dpy, 48, 46);
+            bctx.drawImage(IMG.house, 48, 304, 32, 32, cx - 35, dpy + 22, 20, 20);
+            bctx.drawImage(IMG.house, 48, 304, 32, 32, cx + 15, dpy + 22, 20, 20);
           }
+
+          // D. Sequential Pulsing Carved Rune Glyphs centered on the 5 Archway Stones!
+          const runePts = [[6, 30], [10, 14], [23, 7], [36, 14], [40, 30]];
+          runePts.forEach(([rx, ry], rIdx) => {
+            const glow = 0.45 + 0.55 * Math.sin(t * 4.8 - rIdx * 0.9);
+            bctx.fillStyle = resonant
+              ? `rgba(253, 224, 71, ${glow})`
+              : (travelActive ? `rgba(34, 211, 238, ${glow})` : `rgba(192, 132, 252, ${glow})`);
+            bctx.fillRect(dpx + rx, dpy + ry, 2, 3);
+          });
+
+          // Levitating arcane sparks rising from the flanking guardian orbs
+          for (let mi = 0; mi < 4; mi++) {
+            const lift = ((t * 14 + mi * 9) % 22);
+            const mx = (mi < 2 ? cx - 26 + mi * 5 : cx + 22 + (mi - 2) * 5) + Math.sin(t * 3 + mi) * 1.5;
+            const my = dpy + 31 - lift;
+            bctx.fillStyle = mi % 2 === 0 ? '#67e8f9' : '#e879f9';
+            bctx.globalAlpha = 1 - lift / 22;
+            bctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+          }
+          bctx.globalAlpha = 1;
+
+          if ((travelActive || resonant) && IMG.aura.complete && IMG.aura.naturalWidth) {
+            const af = Math.floor(t * 9) % 6;
+            bctx.globalAlpha = resonant ? 0.85 : 0.62;
+            bctx.drawImage(IMG.aura, af * 32, 0, 32, 32, cx - 16, dpy + 22, 32, 25);
+          }
+          bctx.restore();
         },
       });
     }
@@ -932,15 +1047,35 @@
       addSprite('element', 0, 112, 16, 32, tr[0] - 0.9, tr[1] + 0.2);
     }
 
-    // NEW WONDER: Gran Maravilla Solar!
+    // NEW WONDER: Gran Maravilla Solar (scales visually with Wonder upgrades & Solar Ascension)!
     if (built.includes('wonder') && sites.wonder) {
       const wd = sites.wonder;
+      const wonderLevel = 1 + built.filter(id => /^wonder_[0-9]+$/.test(id)).length;
+      const solarAsc = (state.unlocked_techs || []).includes('solar_ascension');
       list.push({
         sortY: (wd[1] + 4.2) * TILE,
         draw: () => {
           const wx = Math.round(wd[0] * TILE), wy = Math.round(wd[1] * TILE);
+          if (wonderLevel >= 2 || solarAsc) {
+            bctx.save();
+            const rays = 8;
+            for (let ri = 0; ri < rays; ri++) {
+              const ang = t * 0.55 + (ri / rays) * Math.PI * 2;
+              bctx.strokeStyle = 'rgba(253, 224, 71, 0.34)';
+              bctx.lineWidth = 2;
+              bctx.beginPath();
+              bctx.moveTo(wx + 32, wy + 20);
+              bctx.lineTo(wx + 32 + Math.cos(ang) * 42, wy + 20 + Math.sin(ang) * 26);
+              bctx.stroke();
+            }
+            bctx.restore();
+          }
           if (IMG.house.complete && IMG.house.naturalWidth) {
             bctx.drawImage(IMG.house, 464, 0, 64, 64, wx, wy, 64, 64);
+            if (wonderLevel >= 2) {
+              bctx.drawImage(IMG.house, 48, 240, 32, 32, wx - 14, wy + 36, 22, 22);
+              bctx.drawImage(IMG.house, 48, 240, 32, 32, wx + 56, wy + 36, 22, 22);
+            }
           }
           if (IMG.towers.complete && IMG.towers.naturalWidth) {
             const hover = Math.round(Math.sin(t * 3.8) * 2.5);
@@ -951,6 +1086,163 @@
             bctx.drawImage(IMG.flagYellow, ff * 16, 0, 16, 16, wx - 2, wy - 4, 16, 16);
             bctx.drawImage(IMG.flagYellow, ((ff + 2) % 4) * 16, 0, 16, 16, wx + 50, wy - 4, 16, 16);
           }
+        },
+      });
+    }
+
+    // LATE-ERA CIVILIZATION MONUMENTS (Academy, Observatory, Airship Dock, Imperial Citadel, Cosmic Spire!)
+    if (built.includes('academy') && sites.academy) {
+      const ac = sites.academy;
+      const acLvl = 1 + built.filter(id => /^academy_[0-9]+$/.test(id)).length;
+      list.push({
+        sortY: (ac[1] + 3.2) * TILE,
+        draw: () => {
+          const ax = Math.round(ac[0] * TILE), ay = Math.round(ac[1] * TILE);
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 256, 0, 48, 48, ax, ay, 48, 48);
+            bctx.drawImage(IMG.house, 432, 320, 16, 32, ax - 11, ay + 16, 12, 24);
+          }
+          if (IMG.element.complete && IMG.element.naturalWidth) {
+            bctx.drawImage(IMG.element, 64, 144, 32, 32, ax + 46, ay + 18, 24, 24);
+          }
+          if (IMG.flagBlue.complete && IMG.flagBlue.naturalWidth) {
+            const ff = Math.floor(t * 7) % 4;
+            bctx.drawImage(IMG.flagBlue, ff * 16, 0, 16, 16, ax + 36, ay - 6, 16, 16);
+          }
+          // Floating arcane knowledge glyphs above Academy roof
+          for (let gi = 0; gi < Math.min(4, acLvl + 1); gi++) {
+            const ang = t * 2.2 + gi * 1.6;
+            const gx = ax + 24 + Math.cos(ang) * 14;
+            const gy = ay - 4 + Math.sin(ang * 1.4) * 4;
+            bctx.fillStyle = gi % 2 === 0 ? '#c084fc' : '#38bdf8';
+            bctx.fillRect(Math.round(gx), Math.round(gy), 2, 2);
+          }
+        },
+      });
+    }
+
+    if (built.includes('observatory') && sites.observatory) {
+      const ob = sites.observatory;
+      list.push({
+        sortY: (ob[1] + 3.2) * TILE,
+        draw: () => {
+          const ox = Math.round(ob[0] * TILE), oy = Math.round(ob[1] * TILE);
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 368, 0, 48, 48, ox, oy, 48, 48);
+          }
+          if (IMG.towers.complete && IMG.towers.naturalWidth) {
+            const bob = Math.round(Math.sin(t * 3.5) * 2);
+            bctx.drawImage(IMG.towers, 192, 32, 32, 32, ox + 10, oy - 16 + bob, 28, 28);
+          }
+          // Shimmering Starlight Telescope Beam scanning the heavens!
+          const isDark = state.hour >= 18.5 || state.hour < 6.5 || state.weather === 'aurora';
+          if (isDark) {
+            bctx.save();
+            const sway = Math.sin(t * 0.8) * 18;
+            const grad = bctx.createLinearGradient(ox + 24, oy - 6, ox + 64 + sway, oy - 95);
+            grad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
+            grad.addColorStop(1, 'rgba(192, 132, 252, 0)');
+            bctx.fillStyle = grad;
+            bctx.beginPath();
+            bctx.moveTo(ox + 21, oy - 6);
+            bctx.lineTo(ox + 27, oy - 6);
+            bctx.lineTo(ox + 76 + sway, oy - 95);
+            bctx.lineTo(ox + 48 + sway, oy - 95);
+            bctx.closePath();
+            bctx.fill();
+            bctx.restore();
+          }
+        },
+      });
+    }
+
+    if (built.includes('airship_dock') && sites.airship_dock) {
+      const ad = sites.airship_dock;
+      list.push({
+        sortY: (ad[1] + 5.0) * TILE,
+        draw: () => {
+          const ax = Math.round(ad[0] * TILE), ay = Math.round(ad[1] * TILE);
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 256, 96, 48, 80, ax, ay, 48, 80);
+          }
+          if (IMG.element.complete && IMG.element.naturalWidth) {
+            bctx.drawImage(IMG.element, 64, 48, 32, 32, ax - 18, ay + 48, 24, 24);
+          }
+          if (IMG.flagRed.complete && IMG.flagRed.naturalWidth) {
+            const ff = Math.floor(t * 8) % 4;
+            bctx.drawImage(IMG.flagRed, ff * 16, 0, 16, 16, ax + 34, ay - 6, 16, 16);
+          }
+          // Blinking skyship navigation beacon at mast peak
+          if (Math.sin(t * 6) > 0) {
+            bctx.fillStyle = '#fde047';
+            bctx.fillRect(ax + 22, ay - 5, 4, 4);
+          }
+        },
+      });
+    }
+
+    if (built.includes('citadel') && sites.citadel) {
+      const ct = sites.citadel;
+      list.push({
+        sortY: (ct[1] + 5.8) * TILE,
+        draw: () => {
+          const cx = Math.round(ct[0] * TILE), cy = Math.round(ct[1] * TILE);
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 400, 112, 64, 96, cx, cy, 64, 88);
+            bctx.drawImage(IMG.house, 368, 320, 16, 32, cx - 10, cy + 54, 14, 28);
+            bctx.drawImage(IMG.house, 448, 320, 16, 32, cx + 60, cy + 54, 14, 28);
+          }
+          if (IMG.towers.complete && IMG.towers.naturalWidth) {
+            bctx.drawImage(IMG.towers, 192, 0, 32, 32, cx - 18, cy + 28, 28, 28);
+            bctx.drawImage(IMG.towers, 192, 0, 32, 32, cx + 54, cy + 28, 28, 28);
+          }
+          if (IMG.flagYellow.complete && IMG.flagYellow.naturalWidth) {
+            const ff = Math.floor(t * 7.5) % 4;
+            bctx.drawImage(IMG.flagYellow, ff * 16, 0, 16, 16, cx + 26, cy - 8, 16, 16);
+          }
+        },
+      });
+    }
+
+    if (built.includes('astral_spire') && sites.astral_spire) {
+      const as = sites.astral_spire;
+      list.push({
+        sortY: (as[1] + 4.4) * TILE,
+        draw: () => {
+          const sx = Math.round(as[0] * TILE), sy = Math.round(as[1] * TILE);
+          bctx.save();
+          // Obsidian & Gold Astral Sanctuary Dais
+          bctx.fillStyle = '#1e1b4b';
+          bctx.fillRect(sx + 2, sy + 42, 60, 18);
+          bctx.strokeStyle = 'rgba(192, 132, 252, 0.7)';
+          bctx.strokeRect(sx + 3, sy + 43, 58, 16);
+
+          // Vertical Astral Leyline Pillar of Light piercing the heavens!
+          const beam = bctx.createLinearGradient(sx + 32, sy + 30, sx + 32, sy - 110);
+          beam.addColorStop(0, 'rgba(192, 132, 252, 0.42)');
+          beam.addColorStop(0.5, 'rgba(34, 211, 238, 0.22)');
+          beam.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          bctx.fillStyle = beam;
+          bctx.fillRect(sx + 25, sy - 110, 14, 142);
+
+          if (IMG.towers.complete && IMG.towers.naturalWidth) {
+            bctx.drawImage(IMG.towers, 288, 0, 32, 32, sx + 16, sy + 20, 32, 32);
+            const hover = Math.round(Math.sin(t * 4.2) * 3.5);
+            bctx.drawImage(IMG.towers, 288, 32, 32, 32, sx + 16, sy - 8 + hover, 32, 32);
+          }
+          if (IMG.house.complete && IMG.house.naturalWidth) {
+            bctx.drawImage(IMG.house, 48, 240, 32, 32, sx - 6, sy + 32, 22, 22);
+            bctx.drawImage(IMG.house, 48, 240, 32, 32, sx + 48, sy + 32, 22, 22);
+          }
+          // 6 Orbiting Glowing Cosmic Runes circling the Spire!
+          for (let ri = 0; ri < 6; ri++) {
+            const ang = t * 2.8 + (ri / 6) * Math.PI * 2;
+            const rx = sx + 32 + Math.cos(ang) * 24;
+            const ry = sy + 18 + Math.sin(ang) * 8;
+            bctx.fillStyle = ri % 2 === 0 ? '#67e8f9' : '#f0abfc';
+            bctx.fillRect(Math.round(rx - 1.5), Math.round(ry - 1.5), 3, 3);
+          }
+          bctx.restore();
         },
       });
     }
@@ -1028,7 +1320,15 @@
             bctx.drawImage(IMG.aura, af * 32, 0, 32, 32, bx - 16, by - 18, 32, 32);
             bctx.globalAlpha = 1;
           }
-          if (mb.kind === 'fish_school' && IMG.foodFish.complete) {
+          if (mb.kind === 'meteorite') {
+            bctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
+            bctx.beginPath();
+            bctx.ellipse(bx, by, 11 + Math.sin(t * 7) * 2, 5, 0, 0, Math.PI * 2);
+            bctx.stroke();
+            if (IMG.towers.complete && IMG.towers.naturalWidth) {
+              bctx.drawImage(IMG.towers, 320, 64, 32, 32, bx - 11, by - 18 + bob, 22, 22);
+            }
+          } else if (mb.kind === 'fish_school' && IMG.foodFish.complete) {
             bctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
             bctx.beginPath();
             bctx.ellipse(bx, by, 9 + Math.sin(t * 6) * 2, 4.5, 0, 0, Math.PI * 2);
@@ -1248,9 +1548,10 @@
       sm.phase += dt * (npc.boost_ticks > 0 ? 13.0 : 8.8);
       if ((npc.rank_tier || 0) >= 4) {
         sm.stepSparkle += dt;
-        if (sm.stepSparkle > 0.28) {
+        const interval = (npc.rank_tier || 0) >= 6 ? 0.14 : 0.28;
+        if (sm.stepSparkle > interval) {
           sm.stepSparkle = 0;
-          spawnBurst(sm.x, sm.y - 1, 'gold', 1);
+          spawnBurst(sm.x, sm.y - 1, (npc.rank_tier || 0) >= 6 ? 'portal' : 'gold', 1);
         }
       }
     }
@@ -1351,6 +1652,14 @@
         spawnBurst(px, py - 15, 'coin', 1);
         SFX.coin();
       }
+    } else if (npc.working && act === 'research') {
+      col = (Math.floor(t * 3.0) % 2 === 0) ? 3 : 1;
+      row = col === 3 ? 6 : 0;
+      sm.workClock += dt;
+      if (Math.floor(sm.workClock * 2.0) !== sm.lastStrike) {
+        sm.lastStrike = Math.floor(sm.workClock * 2.0);
+        spawnBurst(px, py - 15, 'portal', 2);
+      }
     } else if (npc.working && act === 'fish') {
       col = sm.dir;
       row = 0;
@@ -1413,6 +1722,30 @@
     if (npc.working && act === 'fish' && npc.action_progress > 0.68 && IMG.foodFish.complete) {
       const jumpY = Math.round(Math.sin(t * 14) * 3);
       bctx.drawImage(IMG.foodFish, 0, 0, 16, 16, px + (sm.dir === 2 ? -18 : 10), py - 12 + jumpY, 12, 12);
+    }
+
+    if (npc.working && act === 'research') {
+      // Open glowing pixel Arcane Tome in hands!
+      const bookY = py - 5 + Math.round(Math.sin(t * 6) * 1);
+      bctx.fillStyle = '#581c87';
+      bctx.fillRect(px - 5, bookY, 10, 5);
+      bctx.fillStyle = '#fef3c7';
+      bctx.fillRect(px - 4, bookY + 1, 3, 3);
+      bctx.fillRect(px + 1, bookY + 1, 3, 3);
+      bctx.fillStyle = '#38bdf8';
+      bctx.fillRect(px - 1, bookY - 2, 2, 2);
+    }
+
+    // Tier 5 (Campeón Mítico) & Tier 6 (Arconte Astral) Orbiting Arcane Wisps!
+    if ((npc.rank_tier || 0) >= 5) {
+      const orbCount = (npc.rank_tier || 0) >= 6 ? 3 : 2;
+      for (let oi = 0; oi < orbCount; oi++) {
+        const ang = t * 3.4 + (oi / orbCount) * Math.PI * 2 + idx;
+        const ox = px + Math.cos(ang) * 11;
+        const oy = py - 8 + Math.sin(ang) * 4;
+        bctx.fillStyle = oi % 2 === 0 ? '#67e8f9' : '#fde047';
+        bctx.fillRect(Math.round(ox - 1), Math.round(oy - 1), 2.5, 2.5);
+      }
     }
 
     if (npc.working && npc.action_progress > 0) {
@@ -1608,6 +1941,9 @@
     } else if (weather === 'festival') {
       bctx.fillStyle = 'rgba(88, 28, 135, 0.16)';
       bctx.fillRect(0, 0, VW, VH);
+    } else if (weather === 'aurora') {
+      bctx.fillStyle = 'rgba(15, 23, 66, 0.28)';
+      bctx.fillRect(0, 0, VW, VH);
     }
 
     if (h >= 18.5 && h < 21.0) {
@@ -1625,6 +1961,7 @@
     }
     if (weather === 'rain') nightAlpha = Math.max(nightAlpha, 0.34);
     if (weather === 'festival') nightAlpha = Math.max(nightAlpha, 0.30);
+    if (weather === 'aurora') nightAlpha = Math.max(nightAlpha, 0.46);
 
     if (nightAlpha > 0.03) {
       lctx.clearRect(0, 0, VW, VH);
@@ -1661,13 +1998,18 @@
       punchLight((ov[0] + 0.9) * TILE, (ov[1] + 1.1) * TILE, 28 + flicker * 0.5);
       punchLight(cf[0] * TILE, cf[1] * TILE, 50 + flicker, 0.30);
 
-      if (sites.portal) punchLight((sites.portal[0] + 2.0) * TILE, (sites.portal[1] + 1.8) * TILE, 36, 0.25, '56, 189, 248');
+      if (sites.portal) punchLight((sites.portal[0] + 1.5) * TILE, (sites.portal[1] + 1.8) * TILE, 42, 0.30, '56, 189, 248');
       if (built.includes('house2') && sites.house2) punchLight((sites.house2[0] + 2.0) * TILE, (sites.house2[1] + 2.1) * TILE, 44);
       if (built.includes('market') && sites.market) punchLight((sites.market[0] + 3.0) * TILE, (sites.market[1] + 1.4) * TILE, 38);
       if (built.includes('windmill') && sites.windmill) punchLight((sites.windmill[0] + 1.5) * TILE, (sites.windmill[1] + 2.5) * TILE, 34);
       if (built.includes('tower') && sites.tower) punchLight((sites.tower[0] + 1.5) * TILE, (sites.tower[1] + 0.4) * TILE, 42, 0.28);
       if (built.includes('torii') && sites.torii) punchLight((sites.torii[0] + 1.5) * TILE, (sites.torii[1] + 1.0) * TILE, 34);
-      if (built.includes('wonder') && sites.wonder) punchLight((sites.wonder[0] + 2.0) * TILE, (sites.wonder[1] + 1.2) * TILE, 64, 0.34);
+      if (built.includes('wonder') && sites.wonder) punchLight((sites.wonder[0] + 2.0) * TILE, (sites.wonder[1] + 1.2) * TILE, 68, 0.36);
+      if (built.includes('academy') && sites.academy) punchLight((sites.academy[0] + 1.5) * TILE, (sites.academy[1] + 1.8) * TILE, 46, 0.28, '192, 132, 252');
+      if (built.includes('observatory') && sites.observatory) punchLight((sites.observatory[0] + 1.5) * TILE, (sites.observatory[1] + 1.0) * TILE, 48, 0.30, '56, 189, 248');
+      if (built.includes('airship_dock') && sites.airship_dock) punchLight((sites.airship_dock[0] + 1.5) * TILE, (sites.airship_dock[1] + 1.0) * TILE, 44);
+      if (built.includes('citadel') && sites.citadel) punchLight((sites.citadel[0] + 2.0) * TILE, (sites.citadel[1] + 2.5) * TILE, 62, 0.34);
+      if (built.includes('astral_spire') && sites.astral_spire) punchLight((sites.astral_spire[0] + 2.0) * TILE, (sites.astral_spire[1] + 1.5) * TILE, 72, 0.38, '192, 132, 252');
       if (built.includes('east_village') && sites.east_village) punchLight((sites.east_village[0] + 3.0) * TILE, (sites.east_village[1] + 2.5) * TILE, 58);
       if (built.includes('south_village') && sites.south_village) punchLight((sites.south_village[0] + 3.0) * TILE, (sites.south_village[1] + 2.5) * TILE, 58);
       if (built.includes('workshop') && sites.workshop) {
@@ -1867,6 +2209,178 @@
         });
       }
     });
+
+    // CRUISING ROYAL PIXEL-ART SKYSHIPS / DIRIGIBLES (Era 6+, Airship Dock, or Imperial Aeronautics Tech!)
+    const techs = state.unlocked_techs || [];
+    const eraTier = state.era?.tier || 1;
+    const shipCount = Math.min(2, (built.includes('airship_dock') ? 1 : 0) + (techs.includes('imperial_airships') ? 1 : 0) + (eraTier >= 7 ? 1 : (eraTier >= 6 && !built.includes('airship_dock') ? 1 : 0)));
+    for (let si = 0; si < shipCount; si++) {
+      const sh = airships[si];
+      sh.x += sh.dir * sh.spd * dt;
+      if (sh.dir > 0 && sh.x > VW + 90) sh.x = -90;
+      if (sh.dir < 0 && sh.x < -90) sh.x = VW + 90;
+      const bobY = Math.sin(t * 1.8 + si * 2.4) * 3.5;
+      const sx = Math.round(sh.x);
+      const sy = Math.round(sh.y + bobY);
+
+      sh.puffTimer -= dt;
+      if (sh.puffTimer <= 0) {
+        sh.puffTimer = 0.42;
+        spawnSmoke(sx - sh.dir * 26, sy + 5, 0.42);
+      }
+
+      bctx.save();
+      // 1. Soft gliding ground shadow 34px below to convey majestic altitude!
+      bctx.fillStyle = 'rgba(2, 6, 23, 0.22)';
+      bctx.beginPath();
+      bctx.ellipse(sx, sy + 36, 24, 7, 0, 0, Math.PI * 2);
+      bctx.fill();
+
+      // 2. Warm night/aurora searchlight sweeping gently below the gondola!
+      if (nightAlpha > 0.2) {
+        const lg = bctx.createLinearGradient(sx + sh.dir * 8, sy + 13, sx + sh.dir * 28, sy + 42);
+        lg.addColorStop(0, 'rgba(254, 240, 138, 0.32)');
+        lg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        bctx.fillStyle = lg;
+        bctx.beginPath();
+        bctx.moveTo(sx + sh.dir * 6, sy + 13);
+        bctx.lineTo(sx + sh.dir * 34, sy + 42);
+        bctx.lineTo(sx + sh.dir * 12, sy + 42);
+        bctx.closePath();
+        bctx.fill();
+      }
+
+      bctx.translate(sx, sy);
+      bctx.scale(sh.dir, 1);
+
+      // Tail stabilizer fins
+      bctx.fillStyle = sh.palette[2];
+      bctx.fillRect(-26, -7, 8, 14);
+      bctx.fillStyle = sh.palette[1];
+      bctx.fillRect(-25, -5, 5, 3);
+      bctx.fillRect(-25, 2, 5, 3);
+
+      // Striped Dirigible Balloon Envelope (crisp 16-bit pixel shading)
+      bctx.fillStyle = '#0f172a';
+      bctx.beginPath();
+      bctx.ellipse(0, 0, 24, 10, 0, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.fillStyle = sh.palette[0];
+      bctx.beginPath();
+      bctx.ellipse(0, 0, 22.5, 8.6, 0, 0, Math.PI * 2);
+      bctx.fill();
+      // Gold/Silver equatorial band & vertical ribs
+      bctx.fillStyle = sh.palette[1];
+      bctx.fillRect(-19, -2, 38, 3);
+      bctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      bctx.fillRect(-13, -6, 26, 2);
+      [-10, 0, 10].forEach(rx => {
+        bctx.fillStyle = sh.palette[2];
+        bctx.fillRect(rx, -8, 1.5, 16);
+      });
+
+      // Rigging cables & wooden passenger gondola with glowing windows
+      bctx.fillStyle = '#cbd5e1';
+      bctx.fillRect(-9, 8, 1, 5);
+      bctx.fillRect(8, 8, 1, 5);
+      bctx.fillStyle = '#78350f';
+      bctx.fillRect(-11, 12, 22, 6);
+      bctx.fillStyle = '#451a03';
+      bctx.fillRect(-12, 11, 24, 2);
+      bctx.fillStyle = '#fef08a';
+      [-7, -2, 3, 7].forEach(wx => bctx.fillRect(wx, 14, 2, 2));
+
+      // Spinning rear pixel propeller!
+      const propH = Math.floor(t * 24) % 2 === 0 ? 7 : 3;
+      bctx.fillStyle = '#e2e8f0';
+      bctx.fillRect(-14, 15 - Math.floor(propH / 2), 2, propH);
+      bctx.restore();
+    }
+
+    // AURORA BOREALIS CURTAINS, STARFIELD & BLAZING METEOR SHOWER (🌌 weather === 'aurora')
+    if (weather === 'aurora') {
+      // Twinkling cosmos starfield
+      cosmosStars.forEach(st => {
+        const tw = 0.35 + 0.65 * Math.sin(t * 3.2 + st.ph);
+        bctx.fillStyle = st.big ? `rgba(254, 240, 138, ${tw * 0.9})` : `rgba(224, 242, 254, ${tw * 0.75})`;
+        const sz = st.big ? 2 : 1.5;
+        bctx.fillRect(st.x, st.y, sz, sz);
+      });
+
+      // Flowing Multi-Band Northern Lights (Aurora Borealis Curtains)
+      const auroraColors = [
+        ['52, 211, 153', 0.22, 0.011, 18, 115],
+        ['34, 211, 238', 0.19, 0.014, 42, 130],
+        ['192, 132, 252', 0.18, 0.009, 8, 95],
+      ];
+      bctx.save();
+      auroraColors.forEach(([rgb, alpha, freq, baseY, height], bIdx) => {
+        for (let x = 0; x < VW; x += 12) {
+          const wave = Math.sin(x * freq + t * (1.2 + bIdx * 0.35)) * 22 + Math.cos(x * 0.025 - t * 0.9) * 10;
+          const topY = baseY + wave;
+          const ag = bctx.createLinearGradient(x, topY, x, topY + height);
+          ag.addColorStop(0, `rgba(${rgb}, 0)`);
+          ag.addColorStop(0.35, `rgba(${rgb}, ${alpha * (0.7 + 0.3 * Math.sin(t * 2 + x * 0.02))})`);
+          ag.addColorStop(1, `rgba(${rgb}, 0)`);
+          bctx.fillStyle = ag;
+          bctx.fillRect(x, topY, 13, height);
+        }
+      });
+
+      // Subtle emerald-cyan aurora shimmer reflected on lakes & rivers!
+      (layout.water_rects || []).forEach((r, wi) => {
+        const wx = r[0] * TILE, wy = r[1] * TILE;
+        const ww = (r[2] - r[0] + 1) * TILE, wh = (r[3] - r[1] + 1) * TILE;
+        bctx.fillStyle = wi % 2 === 0 ? 'rgba(52, 211, 153, 0.10)' : 'rgba(168, 85, 247, 0.09)';
+        bctx.fillRect(wx, wy, ww, wh);
+      });
+      bctx.restore();
+
+      // Spawn diagonal Shooting Stars / Meteors!
+      if (Math.random() < dt * 3.4 && meteors.length < 7) {
+        meteors.push({
+          x: 160 + Math.random() * (VW - 120),
+          y: -10 + Math.random() * 140,
+          vx: -290 - Math.random() * 130,
+          vy: 155 + Math.random() * 85,
+          life: 0.75 + Math.random() * 0.35,
+          maxLife: 1.05,
+          color: Math.random() < 0.5 ? '#67e8f9' : '#fde047',
+        });
+      }
+    }
+
+    meteors = meteors.filter(m => m.life > 0);
+    meteors.forEach(m => {
+      m.life -= dt;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      const al = Math.max(0, m.life / m.maxLife);
+      bctx.save();
+      const mg = bctx.createLinearGradient(m.x, m.y, m.x - m.vx * 0.14, m.y - m.vy * 0.14);
+      mg.addColorStop(0, `rgba(255, 255, 255, ${al})`);
+      mg.addColorStop(0.4, m.color === '#fde047' ? `rgba(253, 224, 71, ${al * 0.75})` : `rgba(34, 211, 238, ${al * 0.75})`);
+      mg.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      bctx.strokeStyle = mg;
+      bctx.lineWidth = 2.2;
+      bctx.beginPath();
+      bctx.moveTo(m.x, m.y);
+      bctx.lineTo(m.x - m.vx * 0.14, m.y - m.vy * 0.14);
+      bctx.stroke();
+      bctx.fillStyle = '#ffffff';
+      bctx.fillRect(Math.round(m.x - 1.5), Math.round(m.y - 1.5), 3, 3);
+      bctx.restore();
+    });
+
+    // Golden Solar Ascension Stardust floating gently across the empire!
+    if (techs.includes('solar_ascension') || eraTier >= 8) {
+      for (let gi = 0; gi < 22; gi++) {
+        const gx = ((gi * 131 + Math.sin(t * 0.9 + gi) * 26) % VW + VW) % VW;
+        const gy = ((VH - ((t * 16 + gi * 47) % VH)) + VH) % VH;
+        bctx.fillStyle = gi % 3 === 0 ? 'rgba(103, 232, 249, 0.75)' : 'rgba(253, 224, 71, 0.78)';
+        bctx.fillRect(Math.round(gx), Math.round(gy), 2, 2);
+      }
+    }
   }
 
   function drawMinimap(rect, layout) {
@@ -1983,7 +2497,7 @@
       { label: '🪵 Bosque', sub: 'Clic dcho. → talar madera', task: 'chop', tx: tn.forest[0] - 1.2, ty: Math.max(1.4, tn.forest[1] - 3.6), r: 4.5 },
       { label: '🏠 Casa', sub: 'Comedor y descanso', task: 'sleep', tx: sites.house1[0] + 2.0, ty: sites.house1[1] + 0.6, r: 3.6 },
       { label: '🔥 Plaza Central', sub: 'Clic dcho. → charlar', task: 'chat', tx: tn.hub[0], ty: tn.hub[1] - 1.6, r: 3.5 },
-      { label: '🌀 Portal de Mundos', sub: 'Viajes entre aldeas', task: 'chat', tx: sites.portal[0] + 2.0, ty: sites.portal[1] + 0.5, r: 3.0, cyan: Boolean(snapshot.travel?.enabled) },
+      { label: '🌀 Portal de Mundos', sub: 'Viajes entre aldeas', task: 'chat', tx: sites.portal[0] + 1.5, ty: sites.portal[1] + 0.5, r: 3.0, cyan: Boolean(snapshot.travel?.enabled) },
       { label: '🪨 Cantera', sub: 'Clic dcho. → picar mineral', task: 'mine', tx: sites.quarry[0] + 2.0, ty: Math.max(1.4, sites.quarry[1] + 1.0), r: 4.5 },
     ];
     if (built.includes('farm')) signs.push({ label: `🌾 Huerto Nv.${buildingLevel('farm')}`, sub: 'Clic dcho. → cosechar', task: 'farm', tx: sites.farm[0] + 2.7, ty: sites.farm[1] + 0.6, r: 4.0 });
@@ -1994,7 +2508,12 @@
     if (built.includes('tower')) signs.push({ label: '📡 Torre IoT', sub: 'Antena /api/stimulus (+XP)', task: 'chat', tx: sites.tower[0] + 1.5, ty: Math.max(1.2, sites.tower[1] + 0.6), r: 3.2 });
     if (built.includes('dock')) signs.push({ label: '🎣 Embarcadero', sub: 'Clic dcho. → pescar en laguna', task: 'fish', tx: sites.dock[0] + 1.0, ty: sites.dock[1] - 0.2, r: 3.2 });
     if (built.includes('torii')) signs.push({ label: '⛩️ Santuario Torii', sub: '-28% fatiga y +ánimo', task: 'chat', tx: sites.torii[0] + 1.5, ty: sites.torii[1] + 0.2, r: 3.2 });
-    if (built.includes('wonder')) signs.push({ label: '✨ Gran Maravilla Solar', sub: '+50% XP global', task: 'chat', tx: sites.wonder[0] + 2.0, ty: sites.wonder[1] + 0.4, r: 3.8, gold: true });
+    if (built.includes('academy') && sites.academy) signs.push({ label: `📚 Gran Academia Nv.${buildingLevel('academy')}`, sub: 'Clic dcho. → investigar Ciencia 🔮', task: 'research', tx: sites.academy[0] + 1.5, ty: sites.academy[1] + 0.4, r: 3.5, cyan: true });
+    if (built.includes('wonder')) signs.push({ label: `✨ Maravilla Solar Nv.${buildingLevel('wonder')}`, sub: '+50% XP global', task: 'chat', tx: sites.wonder[0] + 2.0, ty: sites.wonder[1] + 0.4, r: 3.8, gold: true });
+    if (built.includes('observatory') && sites.observatory) signs.push({ label: '🔭 Observatorio Astral', sub: 'Ciencia ×2 y Meteoritos Estelares', task: 'research', tx: sites.observatory[0] + 1.5, ty: sites.observatory[1] + 0.4, r: 3.5, cyan: true });
+    if (built.includes('airship_dock') && sites.airship_dock) signs.push({ label: '🎈 Puerto de Dirigibles', sub: 'Flota aérea real y +comercio', task: 'trade', tx: sites.airship_dock[0] + 1.5, ty: sites.airship_dock[1] + 0.5, r: 3.8, gold: true });
+    if (built.includes('citadel') && sites.citadel) signs.push({ label: '🏯 Ciudadela Imperial', sub: '+4 recursos por trabajo', task: 'chat', tx: sites.citadel[0] + 2.0, ty: sites.citadel[1] + 0.5, r: 4.2, gold: true });
+    if (built.includes('astral_spire') && sites.astral_spire) signs.push({ label: '☄️ Obelisco Cósmico', sub: '+75% XP global y pilar astral', task: 'research', tx: sites.astral_spire[0] + 2.0, ty: sites.astral_spire[1] + 0.4, r: 4.0, cyan: true });
     if (built.includes('east_village')) signs.push({ label: `🏘️ Aldea Este Nv.${buildingLevel('east_village')}`, sub: 'Asentamiento y mercado', task: 'trade', tx: sites.east_village[0] + 4.0, ty: sites.east_village[1] + 0.5, r: 5.2 });
     if (built.includes('south_village')) signs.push({ label: `🏘️ Aldea Sur Nv.${buildingLevel('south_village')}`, sub: 'Asentamiento agrícola y cantera', task: 'farm', tx: sites.south_village[0] + 4.0, ty: sites.south_village[1] + 0.5, r: 5.2 });
 
@@ -2094,6 +2613,7 @@
         : n.current_action === 'mine' ? '⛏️'
         : n.current_action === 'farm' ? '🌾'
         : n.current_action === 'fish' ? '🎣'
+        : n.current_action === 'research' ? '🔮'
         : n.current_action === 'build' ? '🏗️'
         : n.current_action === 'trade' ? '🪙'
         : (n.boost_ticks > 0 ? '⚡' : (n.slow ? '😩' : '')));
@@ -2158,6 +2678,11 @@
       });
     } else if (kind === 'rain') {
       nextThunderAt = 0.7;
+    } else if (kind === 'aurora') {
+      SFX.aurora();
+      for (let i = 0; i < 4; i++) {
+        meteors.push({ x: 300 + i * 210, y: 20 + i * 25, vx: -320, vy: 170, life: 0.9, maxLife: 1.0, color: i % 2 ? '#fde047' : '#67e8f9' });
+      }
     }
     try {
       const res = await fetch('/api/stimulus', {
@@ -2276,6 +2801,7 @@
     const targets = [
       ['forest', 'chop'], ['quarry', 'mine'], ['farm', 'farm'],
       ['dock', 'fish'], ['market', 'trade'], ['workshop', 'build'],
+      ['tower', 'research'], ['wonder', 'research'],
       ['house1', 'sleep'], ['house2', 'sleep'], ['hub', 'chat'], ['torii', 'chat'],
     ];
     let bestTask = 'chat', bestD = 999;
@@ -2332,16 +2858,23 @@
     cam.followNpc = !cam.followNpc;
     document.getElementById('btnFollow').classList.toggle('active', cam.followNpc);
   };
+  function switchSidebarTab(key) {
+    document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.stab === key));
+    document.getElementById('paneNpcs').classList.toggle('active', key === 'npcs');
+    document.getElementById('paneTech').classList.toggle('active', key === 'tech');
+    document.getElementById('paneEmpire').classList.toggle('active', key === 'empire');
+    document.getElementById('paneEvents').classList.toggle('active', key === 'events');
+  }
   document.querySelectorAll('.side-tab').forEach(tab => {
-    tab.onclick = () => {
-      document.querySelectorAll('.side-tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      const key = tab.dataset.stab;
-      document.getElementById('paneNpcs').classList.toggle('active', key === 'npcs');
-      document.getElementById('paneEmpire').classList.toggle('active', key === 'empire');
-      document.getElementById('paneEvents').classList.toggle('active', key === 'events');
-    };
+    tab.onclick = () => switchSidebarTab(tab.dataset.stab);
   });
+  document.getElementById('btnOpenTech').onclick = () => {
+    if (document.body.classList.contains('side-collapsed')) {
+      document.body.classList.remove('side-collapsed');
+      document.getElementById('btnToggleSide').textContent = '▸';
+    }
+    switchSidebarTab('tech');
+  };
   document.getElementById('btnBoostBuild').onclick = async () => {
     try {
       const res = await fetch('/api/projects/boost', { method: 'POST' });
@@ -2425,7 +2958,7 @@
     document.getElementById('worldName').textContent = data.world.name;
 
     const era = data.state.era || { icon: '🌱', name: 'Asentamiento', tier: 1 };
-    document.getElementById('eraBadge').textContent = `${era.icon} Era ${era.tier}`;
+    document.getElementById('eraBadge').textContent = `${era.icon} Era ${era.tier} · ${era.name}`;
     document.getElementById('eraBadge').title = `${era.icon} Era ${era.tier} · ${era.name}`;
     const archLbl = data.world.archetype_label && data.world.layout?.mode === 'procedural'
       ? ` · ${data.world.archetype_label}`
@@ -2436,6 +2969,7 @@
     const h = data.state.hour != null ? data.state.hour : 12;
     const skyIcon = data.state.weather === 'rain' ? '🌧️'
       : data.state.weather === 'festival' ? '🌸'
+      : data.state.weather === 'aurora' ? '☄️'
       : (h >= 21 || h < 5.5) ? '🌙' : (h >= 18.5 ? '🌇' : '☀️');
     document.getElementById('dayBadge').textContent = `Día ${data.state.day_count} · ${data.state.clock || '08:30'} ${skyIcon}`;
 
@@ -2445,12 +2979,14 @@
     dbBadge.title = `${data.state.db_mode.toUpperCase()} · ${data.state.total_events || 0} eventos registrados`;
     document.getElementById('evCountBadge').textContent = `${data.state.total_events || 0} ev`;
 
-    const res = data.state.resources || { wood: 0, stone: 0, food: 0 };
+    const res = data.state.resources || { wood: 0, stone: 0, food: 0, science: 0 };
+    const sciVal = Number(res.science) || 0;
     const totalCoins = data.state.total_credits ?? data.npcs.reduce((acc, n) => acc + (Number(n.credits) || 0), 0);
     document.getElementById('resWood').textContent = res.wood;
     document.getElementById('resStone').textContent = res.stone;
     document.getElementById('resFood').textContent = res.food;
     document.getElementById('resCoins').textContent = totalCoins;
+    document.getElementById('resScience').textContent = sciVal;
     const boostBtn = document.getElementById('btnBoostBuild');
     if (boostBtn) boostBtn.disabled = totalCoins < 120;
     const banquetBtn = document.getElementById('btnBanquet');
@@ -2461,12 +2997,20 @@
     feedButton.title = feedButton.disabled ? 'Necesitas 2 de comida para una ración' : 'Dar una ración: -2 comida, -55 hambre y +12 ánimo';
 
     const nb = data.state.next_building;
-    document.getElementById('nextBuildPill').textContent = nb
-      ? `🏗️ ${nb.name} (${nb.wood}🪵 ${nb.stone}🪨)`
-      : '★ Aldea completa';
-    document.getElementById('nextBuildPill').title = nb
-      ? `${nb.name}: requiere ${nb.wood} madera y ${nb.stone} piedra · ${nb.bonus || ''}`
-      : 'Todas las mejoras completadas';
+    if (nb) {
+      const wHave = Math.min(res.wood, nb.wood);
+      const sHave = Math.min(res.stone, nb.stone);
+      const totalNeed = Math.max(1, nb.wood + nb.stone);
+      const pct = Math.min(100, Math.round(((wHave + sHave) / totalNeed) * 100));
+      document.getElementById('nextBuildPill').textContent =
+        `🏗️ Próxima obra: ${nb.name} · ${res.wood}/${nb.wood} 🪵 · ${res.stone}/${nb.stone} 🪨 · ${nb.bonus || ''}`;
+      document.getElementById('nextBuildWrap').title =
+        `${nb.name}: ${res.wood}/${nb.wood} madera y ${res.stone}/${nb.stone} piedra (${pct}%) · ${nb.bonus || ''}`;
+      document.getElementById('nextBuildFill').style.width = `${pct}%`;
+    } else {
+      document.getElementById('nextBuildPill').textContent = '★ Todas las maravillas completadas';
+      document.getElementById('nextBuildFill').style.width = '100%';
+    }
 
     document.getElementById('btnPause').textContent = data.state.paused ? '▶' : '⏸';
     document.getElementById('btnSpeed').textContent = data.state.speed + '×';
@@ -2532,6 +3076,7 @@
         ['🎣', 'pesca', 'Pesca', sk.pesca || 1],
         ['🪙', 'comercio', 'Com', sk.comercio || 1],
         ['🏗️', 'construccion', 'Obra', sk.construccion || 1],
+        ['🔮', 'ciencia', 'Ciencia', sk.ciencia || 1],
       ].map(([ic, key, lb, lv]) => `<div class="sk-chip ${key === topSk ? 'top' : ''}" title="${lb} nivel ${lv}"><span>${ic}</span>Nv.${lv}</div>`).join('');
 
       const btnHome = document.getElementById('btnReturnHome');
@@ -2625,6 +3170,62 @@
       row.querySelector('.v-m-bar').style.width = `${mPct}%`;
     });
 
+    // Civilization Era Progress & Interactive 8-Tech Tree (reconciled cleanly without race conditions)
+    const techTree = data.state.tech_tree || [];
+    const unlockedTechs = data.state.unlocked_techs || [];
+    const canAffordAnyTech = techTree.some(t => !unlockedTechs.includes(t.id) && sciVal >= t.cost);
+    document.getElementById('techCountLbl').textContent = `${unlockedTechs.length}/${techTree.length || 8}`;
+    document.getElementById('techReadyBadge').textContent = `${unlockedTechs.length}/${techTree.length || 8}`;
+    document.getElementById('btnOpenTech').classList.toggle('ready', canAffordAnyTech);
+
+    const eraScore = era.score ?? (built.length + unlockedTechs.length * 2);
+    const eraNext = era.next_at;
+    const eraPct = eraNext ? Math.min(100, Math.round((eraScore / eraNext) * 100)) : 100;
+    document.getElementById('eraProgressCard').innerHTML = `
+      <div class="era-prog-top">
+        <span>${escapeHtml(era.icon)} Era ${era.tier}/8 · ${escapeHtml(era.name)}</span>
+        <span>🔮 ${sciVal}</span>
+      </div>
+      <div class="mini-bar" style="height:5px"><div style="width:${eraPct}%;background:linear-gradient(90deg,#c084fc,#38bdf8)"></div></div>
+      <div class="era-prog-sub">${eraNext ? `Esplendor ${eraScore}/${eraNext} hacia Era ${era.tier + 1} (cada obra +1, cada tecnología +2)` : '☀️ Máxima Era Cósmica alcanzada · Utopía Solar Eterna'}</div>
+    `;
+
+    const techListEl = document.getElementById('techList');
+    const techSig = `${sciVal}|${unlockedTechs.join(',')}|${techTree.length}`;
+    if (techListEl.dataset.sig !== techSig) {
+      techListEl.dataset.sig = techSig;
+      techListEl.innerHTML = techTree.map(tc => {
+        const done = unlockedTechs.includes(tc.id);
+        const afford = !done && sciVal >= tc.cost;
+        return `
+          <div class="tech-card ${done ? 'unlocked' : (afford ? 'affordable' : '')}">
+            <div class="tech-head">
+              <span>${escapeHtml(tc.icon)} ${escapeHtml(tc.name)}</span>
+              ${done
+                ? '<span class="tech-done-pill">✓ Activa</span>'
+                : `<button class="tech-action-btn" data-tech="${escapeHtml(tc.id)}" ${afford ? '' : 'disabled'}>🔮 ${tc.cost}</button>`}
+            </div>
+            <div class="tech-desc">${escapeHtml(tc.bonus)}</div>
+          </div>`;
+      }).join('');
+      techListEl.querySelectorAll('.tech-action-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const tid = btn.dataset.tech;
+          try {
+            const resp = await fetch(`/api/tech/${encodeURIComponent(tid)}/research`, { method: 'POST' });
+            if (resp.ok) {
+              SFX.aurora();
+              const hubPt = layout?.tile_nodes?.hub || [19.5, 10.8];
+              ringBursts.push({ x: hubPt[0] * TILE, y: hubPt[1] * TILE, t: 0, dur: 0.9 });
+              spawnBurst(hubPt[0] * TILE, hubPt[1] * TILE, 'portal', 24);
+              spawnBurst(hubPt[0] * TILE, hubPt[1] * TILE, 'gold', 18);
+              updateHud(await resp.json());
+            }
+          } catch {}
+        };
+      });
+    }
+
     const allB = [...(data.state.all_buildings || [])];
     if (nb && !allB.some(b => b.id === nb.id)) allB.push(nb);
     document.getElementById('buildCountLbl').textContent = `${built.length}`;
@@ -2714,7 +3315,7 @@
         <div style="padding:6px 4px;font-size:12px;line-height:1.5;color:#cbd5e1">
           <p style="margin:0 0 8px">Tipos de <code class="inline-code">kind</code> con reacción visual inmediata en el mapa y persistencia en <code class="inline-code">world_state.external_signal</code> (JSONB) + <code class="inline-code">npc_events</code>:</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-            <code class="inline-code">"rain"</code> · <code class="inline-code">"festival"</code> · <code class="inline-code">"supply"</code> · <code class="inline-code">"sun"</code> · <code class="inline-code">"iot"</code>
+            <code class="inline-code">"rain"</code> · <code class="inline-code">"festival"</code> · <code class="inline-code">"aurora"</code> · <code class="inline-code">"supply"</code> · <code class="inline-code">"sun"</code> · <code class="inline-code">"iot"</code>
           </div>
           <button class="hud-btn sql-btn" id="btnCopyCurl">📋 Copiar comando curl</button>
         </div>`;

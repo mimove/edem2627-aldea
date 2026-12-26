@@ -230,6 +230,48 @@ class VillageBehaviorTests(unittest.TestCase):
         self.assertEqual(banquet_snap["state"]["total_credits"], 120)
         self.assertLess(self.npc["hunger"], 20)
 
+    def test_civilization_eras_tech_tree_aurora_and_expansion_monuments(self) -> None:
+        # 1. Verify 8 Eras & 7 Mythic Villager Ranks
+        self.assertEqual(compute_village_era(52)["tier"], 6)
+        self.assertEqual(compute_village_era(72)["tier"], 7)
+        self.assertEqual(compute_village_era(96)["tier"], 8)
+        mythic = compute_npc_rank({"npc_id": "npc_1", "level": 75})
+        archon = compute_npc_rank({"npc_id": "npc_2", "level": 108})
+        self.assertEqual(mythic["rank_tier"], 5)
+        self.assertEqual(archon["rank_tier"], 6)
+
+        # 2. Verify all 5 expansion monuments sit on dry land outside water_rects
+        sites = self.world.layout["sites"]
+        wrects = self.world.layout["water_rects"]
+        for key in ("academy", "observatory", "airship_dock", "citadel", "astral_spire"):
+            self.assertIn(key, sites)
+            sx, sy = sites[key]
+            for x0, y0, x1, y1 in wrects:
+                self.assertFalse(x0 <= sx <= x1 and y0 <= sy <= y1, f"{key} overlapped water")
+
+        # 3. Verify research action generates Science & levels up ciencia skill
+        self.world.unlocked_buildings.extend(["tower", "academy", "observatory"])
+        before_sci = self.world.resources["science"]
+        self.npc["node"] = "tower"
+        self.npc["pending_action"] = "research"
+        self.world._complete_work(self.npc)
+        self.assertGreater(self.world.resources["science"], before_sci)
+
+        # 4. Verify Aurora stimulus spawns Starlight Meteorite & doubles Science
+        aurora_snap = asyncio.run(self.world.apply_stimulus(StimulusBody(source="ci", kind="aurora")))
+        self.assertEqual(aurora_snap["state"]["weather"], "aurora")
+        meteor = next((b for b in self.world.map_bonuses if b["kind"] == "meteorite"), None)
+        self.assertIsNotNone(meteor)
+        sci_pre_meteor = self.world.resources["science"]
+        asyncio.run(self.world.claim_map_bonus(meteor["id"]))
+        self.assertGreaterEqual(self.world.resources["science"], sci_pre_meteor + 22)
+
+        # 5. Verify researching a Civilization Tech deducts Science and applies permanently
+        self.world.resources["science"] = 60
+        tech_snap = asyncio.run(self.world.research_tech("fauna_bond"))
+        self.assertIn("fauna_bond", tech_snap["state"]["unlocked_techs"])
+        self.assertEqual(tech_snap["state"]["resources"]["science"], 5)
+
 
 @unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL is required for PostgreSQL integration")
 class PostgreSQLContractTests(unittest.TestCase):
