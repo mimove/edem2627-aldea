@@ -204,6 +204,32 @@ class VillageBehaviorTests(unittest.TestCase):
         self.assertEqual(self.world.resources["food"], before_food + 5)
         self.assertTrue(any(tx["kind"] == "arrive" for tx in self.world.travel_transits))
 
+    def test_clickable_map_bonus_and_guild_project_boost(self) -> None:
+        self.world._spawn_map_bonus()
+        self.assertEqual(len(self.world.map_bonuses), 1)
+        bonus_id = self.world.map_bonuses[0]["id"]
+        before_total = sum(self.world.resources.values())
+        asyncio.run(self.world.claim_map_bonus(bonus_id))
+        self.assertEqual(len(self.world.map_bonuses), 0)
+        self.assertGreater(sum(self.world.resources.values()), before_total)
+
+        for n in self.world.npcs.values():
+            n["credits"] = 50
+        before_wood = self.world.resources["wood"]
+        before_stone = self.world.resources["stone"]
+        snap = asyncio.run(self.world.boost_next_project())
+        self.assertEqual(self.world.resources["wood"], before_wood + 28)
+        self.assertEqual(self.world.resources["stone"], before_stone + 24)
+        self.assertEqual(snap["state"]["total_credits"], 80)
+
+        for n in self.world.npcs.values():
+            n["credits"] = 80
+            n["hunger"] = 75
+        banquet_snap = asyncio.run(self.world.host_royal_banquet())
+        self.assertEqual(banquet_snap["state"]["weather"], "festival")
+        self.assertEqual(banquet_snap["state"]["total_credits"], 120)
+        self.assertLess(self.npc["hunger"], 20)
+
 
 @unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL is required for PostgreSQL integration")
 class PostgreSQLContractTests(unittest.TestCase):

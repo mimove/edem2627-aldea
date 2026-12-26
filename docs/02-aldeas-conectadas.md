@@ -14,7 +14,7 @@ Necesitas haber completado la [práctica local](01-aldea-postgresql.md), Virtual
 ## 1. Crear la VM y comprobar la red
 
 1. Crea una VM Ubuntu Server en VirtualBox e instala el sistema siguiendo el asistente. Anota el usuario y la contraseña que elijas.
-2. Conecta el portátil al **router Wi-Fi del laboratorio/clase** (la red de la universidad aísla los clientes y no permite alcanzar las VM; tampoco sirve `NAT`, porque las aldeas de otros equipos y el anfitrión necesitan acceder directamente a la IP de la VM en la red local). En la configuración de red de la VM en VirtualBox, elige **Adaptador puente** (`Bridged Adapter`) y selecciona la interfaz Wi-Fi activa del ordenador. Consulta la [documentación de red de VirtualBox](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/networkingdetails.html).
+2. Conecta el portátil al **router Wi-Fi del laboratorio/clase**. En la configuración de red de la VM en VirtualBox, elige **Adaptador puente** (`Bridged Adapter`) y selecciona la interfaz Wi-Fi activa del ordenador. En esta primera fase cada alumno conectará su portátil con su propia VM. Consulta la [documentación de red de VirtualBox](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/networkingdetails.html).
 3. Inicia Ubuntu y entra en su consola. Comprueba el nombre de la interfaz (`enp0s3`, `enp0s8`, `enp0s1`…), su dirección IPv4 y la puerta de enlace del router:
 
    ```bash
@@ -24,27 +24,41 @@ Necesitas haber completado la [práctica local](01-aldea-postgresql.md), Virtual
 
 4. Comprueba la IP del ordenador anfitrión en su configuración de red (`ipconfig getifaddr en0` en macOS, `ipconfig` en Windows, `ip -br addr` en Linux). Debe ser **distinta** de la IP de la VM.
 
-### Fijar IP estática en la VM para evitar conflictos y cortes por DHCP en Wi-Fi
+### Direcciones y diagnóstico del puente Wi-Fi
 
-En modo **Adaptador puente sobre Wi-Fi**, VirtualBox envía el tráfico con la dirección MAC física del portátil. Por eso muchos routers asignan a la VM **la misma IP del portátil** o pisan/cortan la IP cada vez que se renueva la concesión DHCP (~60 minutos):
+El portátil y la VM necesitan direcciones distintas. El profesor coordinará las direcciones con el rango DHCP del router; una IP estática debe quedar fuera del rango que el router asigna automáticamente, salvo que su configuración garantice que está reservada. Una IP que no responde al ping no se puede considerar libre solo por eso.
 
-1. **Si al arrancar la VM recibió la misma IP que tu portátil (o no tiene IP):** asígnale desde la consola de VirtualBox una IP libre acordada en clase (`192.168.1.XXX`, cambiando `enp0s8` si tu interfaz se llama distinto y `192.168.1.1` si la puerta de enlace del router es otra) para poder entrar por SSH:
-   ```bash
-   sudo ip addr replace 192.168.1.XXX/24 dev enp0s8
-   sudo ip route replace default via 192.168.1.1 dev enp0s8
-   ```
-   *(No te quedes solo con `ip addr`: es temporal y caduca al renovar DHCP).*
-2. **Entra por SSH desde la terminal de tu portátil** (donde funciona copiar y pegar):
-   ```bash
-   ssh TU_USUARIO@192.168.1.XXX
-   ```
-   *(Si SSH avisa de conflicto previo en `known_hosts`, limpia esa IP en tu portátil con `ssh-keygen -R 192.168.1.XXX`).*
-3. **Deja la IP fija de forma permanente con Netplan (`dhcp4: false`):** pega esta única línea dentro de la sesión SSH de la VM (sustituyendo `192.168.1.XXX` por la IP asignada a tu VM y `192.168.1.1` por la puerta de enlace del router):
-   ```bash
-   VM_IP="192.168.1.XXX"; GW="192.168.1.1"; IFACE=$(ip -br link | awk '$1 ~ /^en/ {print $1; exit}'); printf 'network:\n  version: 2\n  ethernets:\n    %s:\n      dhcp4: false\n      addresses: [%s/24]\n      routes:\n        - to: default\n          via: %s\n      nameservers:\n        addresses: [1.1.1.1, 8.8.8.8]\n' "$IFACE" "$VM_IP" "$GW" | sudo tee /etc/netplan/99-edem-static.yaml && sudo chmod 600 /etc/netplan/99-edem-static.yaml && sudo netplan apply && ip -br addr show "$IFACE"
-   ```
+VirtualBox trata el puente inalámbrico de forma diferente al cableado, y pueden aparecer conflictos o cortes según el adaptador y la red. Una dirección fija evita que cambie, pero **no garantiza** que el puente permanezca conectado. No existe un intervalo de renovación DHCP universal.
 
-Desde la VM prueba `ping -c 3 IP_DEL_ORDENADOR`; desde el ordenador prueba `ping -c 3 IP_DE_LA_VM`. `localhost` en la VM apunta siempre a la propia VM, no al ordenador.
+Si ambas direcciones coinciden, o el puente falla, avisa al profesor antes de modificar la red. Revisa primero la configuración existente con `ip -br addr`, `ip route` y `sudo netplan get`. No ejecutes una receta que sobrescriba Netplan sin conocer la interfaz, el rango, la puerta de enlace y los archivos existentes. Si se cambia Netplan, hazlo desde la consola de la VM y comprueba la configuración efectiva; [`netplan try`](https://netplan.readthedocs.io/en/stable-0.106/netplan-try/) permite probar y revertir, pero hay que verificar también los archivos antes de reiniciar.
+
+Para entrar por SSH desde el portátil usa `ssh TU_USUARIO@IP_DE_LA_VM`. Si aparece una advertencia de cambio de clave, verifica la huella de la VM antes de actualizar `known_hosts`.
+
+Desde la VM prueba `ping -c 3 IP_DEL_ORDENADOR`; desde el ordenador prueba `ping -c 3 IP_DE_LA_VM`. Un cortafuegos puede bloquear ping aunque la aplicación funcione: comprueba también HTTP en el puerto 8000 en ambos sentidos. `localhost` en la VM apunta siempre a la propia VM, no al ordenador.
+
+#### La VM deja de responder: adaptador de red bloqueado
+
+Si se pierde la conexión, abre la **consola de la VM en VirtualBox**. Comprueba la interfaz y busca errores recientes del controlador:
+
+```bash
+ip -br addr
+sudo dmesg | grep -E 'Detected Tx Unit Hang|Reset adapter'
+```
+
+En una prueba, la interfaz `enp0s8` con el controlador `e1000` mostró repetidamente `Detected Tx Unit Hang` y `Reset adapter`. Para intentar recuperarla, ejecuta desde la consola, sustituyendo `enp0s8` por el nombre que muestra `ip -br addr`:
+
+```bash
+sudo ip link set enp0s8 down
+sudo ip link set enp0s8 up
+ip -br addr
+ip route
+```
+
+Esto interrumpe momentáneamente la red de la VM; no lo hagas desde una sesión SSH. Comprueba de nuevo las IP de la VM y del ordenador, el ping y el acceso HTTP en ambos sentidos. Si alguna IP ha cambiado, actualiza el destino correspondiente en `TRAVEL_PEERS` y recrea la aplicación afectada como se explica más adelante. Revisa también que ambas aplicaciones tengan configurados sus destinos y la misma credencial de viaje.
+
+Reiniciar la interfaz puede recuperar la conexión, pero no demuestra que la causa esté resuelta. Si el error se repite, conserva los mensajes y avisa al profesor para investigar el adaptador y el controlador, manteniendo el modo puente.
+
+Para una clase de 25 alumnos con un portátil y una VM por alumno, planifica hasta **50 direcciones IPv4 distintas**, además de la del router y otros dispositivos. Eso no implica necesariamente 50 asociaciones Wi-Fi: depende de cómo cada equipo y VirtualBox presenten las VM a la red. Comprueba la capacidad real del router, el tamaño de la subred y el rango DHCP. Prueba primero varias parejas durante un periodo prolongado; una prueba breve no garantiza estabilidad para toda la clase.
 
 ## 2. Preparar Ubuntu
 
@@ -94,7 +108,7 @@ TRAVEL_TOKEN=PEGA_AQUI_LA_MISMA_CREDENCIAL
 TRAVEL_PEERS={"aldea-a":"http://IP_DEL_ORDENADOR:8000"}
 ```
 
-No incluyas espacios en las IP ni subas `.env` al repositorio. La credencial autentica las peticiones entre aplicaciones, pero HTTP no cifra el tráfico. El puerto PostgreSQL 5432 se publica solo en `127.0.0.1` de cada máquina; no hace falta conectar a la base de la otra aldea.
+No incluyas espacios en las IP ni subas `.env` al repositorio. Cada pareja puede usar su propia credencial. La credencial autentica las peticiones entre aplicaciones, pero HTTP no cifra el tráfico y la interfaz web no requiere iniciar sesión: otros equipos que puedan llegar al puerto 8000 también pueden acceder a ella. Usa solo datos de prueba en una red de laboratorio protegida. El puerto PostgreSQL 5432 se publica solo en `127.0.0.1` de cada máquina; no hace falta conectar a la base de la otra aldea.
 
 Para añadir una tercera aldea, añade su identificador y URL al objeto `TRAVEL_PEERS` **de cada participante**, y configura en la nueva aldea las otras dos. Todos usan la misma credencial del laboratorio y cada `world_id` es distinto. Ejemplo de dos destinos:
 

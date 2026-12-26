@@ -162,14 +162,44 @@
       fanfare: () => {
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.18, 'triangle', 0.065, i * 0.08));
       },
+      treasure: () => {
+        [587.33, 739.99, 880, 1174.66].forEach((f, i) => tone(f, 0.16, 'triangle', 0.065, i * 0.065));
+      },
+      firework: () => {
+        tone(180 + Math.random() * 80, 0.16, 'sawtooth', 0.025, 0);
+        [1046.5, 1318.5, 1567.98].forEach((f, i) => tone(f + Math.random() * 40, 0.14, 'sine', 0.03, 0.03 + i * 0.035));
+      },
+      thunder: () => {
+        tone(68, 0.45, 'sawtooth', 0.045, 0);
+        tone(52, 0.55, 'triangle', 0.05, 0.08);
+      },
       portal: () => {
         [392, 587.33, 783.99, 1174.66, 1567.98].forEach((f, i) => tone(f, 0.16, 'sine', 0.055, i * 0.055));
       },
       webhook: () => {
         [740, 987.77, 1480].forEach((f, i) => tone(f, 0.12, 'sine', 0.055, i * 0.06));
       },
+      note: (freq, dur = 0.34, type = 'triangle', vol = 0.02) => tone(freq, dur, type, vol, 0),
     };
   })();
+
+  // Gentle procedural pentatonic village soundtrack when audio is enabled
+  let musicIdx = 0;
+  setInterval(() => {
+    if (!SFX.isOn() || !snapshot || snapshot.state?.paused) return;
+    const w = snapshot.state.weather || 'sunny';
+    const hr = snapshot.state.hour ?? 12;
+    const isNight = hr >= 21 || hr < 5.5;
+    const scale = w === 'festival'
+      ? [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 880, 783.99]
+      : (w === 'rain'
+        ? [293.66, 349.23, 392.0, 440.0, 523.25, 440.0]
+        : (isNight ? [261.63, 329.63, 392.0, 523.25, 392.0, 329.63] : [392.0, 440.0, 523.25, 587.33, 659.25, 523.25]));
+    if (w !== 'festival' && musicIdx % 3 === 2) { musicIdx++; return; }
+    const f = scale[(musicIdx + Math.floor(Math.random() * 2)) % scale.length];
+    SFX.note(f, w === 'festival' ? 0.24 : 0.42, w === 'rain' ? 'sine' : 'triangle', w === 'festival' ? 0.025 : 0.017);
+    musicIdx++;
+  }, 460);
 
   const cam = { zoom: 1.0, panX: 0, panY: 0, followNpc: false, dragging: false, dragMoved: false, sx: 0, sy: 0, spx: 0, spy: 0 };
 
@@ -182,6 +212,13 @@
   let smoothNpcs = {};
   let petFollowers = {};
   let particles = [];
+  let fireworks = [];
+  let skyLanterns = [];
+  let lightningFlash = 0;
+  let lightningBolt = null;
+  let nextThunderAt = 4;
+  let showAllLabels = false;
+  let hoverWorld = null;
   let smokePuffs = [];
   let ringBursts = [];
   let radioWaves = [];
@@ -196,22 +233,23 @@
   let lastW = 0, lastH = 0;
   let lastMs = performance.now();
 
-  const petals = Array.from({ length: 34 }, () => ({
+  const petals = Array.from({ length: 44 }, () => ({
     x: Math.random() * VW,
     y: Math.random() * VH,
-    vx: 7 + Math.random() * 11,
-    vy: 8 + Math.random() * 10,
+    vx: 8 + Math.random() * 14,
+    vy: 8 + Math.random() * 12,
     frame: Math.floor(Math.random() * 6),
-    a: 0.55 + Math.random() * 0.35,
+    a: 0.6 + Math.random() * 0.35,
   }));
-  const raindrops = Array.from({ length: 95 }, () => ({
+  const raindrops = Array.from({ length: 185 }, (_, i) => ({
     x: Math.random() * VW,
     y: Math.random() * VH,
-    speed: 190 + Math.random() * 90,
+    speed: (i % 3 === 0 ? 330 : 240) + Math.random() * 95,
+    fg: i % 3 !== 0,
   }));
-  const rainSplashes = Array.from({ length: 26 }, () => ({
-    x: 24 + Math.random() * (VW - 48),
-    y: 24 + Math.random() * (VH - 48),
+  const rainSplashes = Array.from({ length: 42 }, () => ({
+    x: 20 + Math.random() * (VW - 40),
+    y: 20 + Math.random() * (VH - 40),
     t: Math.random() * 3,
   }));
   const fireflies = Array.from({ length: 28 }, () => ({
@@ -250,8 +288,8 @@
 
   function getStageMetrics() {
     const sideCollapsed = document.body.classList.contains('side-collapsed') || lastW <= 960;
-    const sidePad = sideCollapsed ? 12 : 308;
-    const topPad = 68;
+    const sidePad = sideCollapsed ? 12 : 288;
+    const topPad = 56;
     const botPad = 10;
     const leftPad = 12;
     const availW = Math.max(320, lastW - sidePad - leftPad);
@@ -976,6 +1014,105 @@
       addSprite('chest', 16, 0, 16, 14, hub[0] - 1.4, hub[1] - 0.2, 14);
     }
 
+    // Interactive Clickable Map Discoveries (Chests, Wild Honey, Golden Fish Schools!)
+    (state.map_bonuses || []).forEach(mb => {
+      list.push({
+        sortY: (mb.ty + 0.8) * TILE,
+        draw: () => {
+          const bx = Math.round(mb.tx * TILE), by = Math.round(mb.ty * TILE);
+          const bob = Math.round(Math.sin(t * 5.2 + mb.tx) * 2);
+          bctx.save();
+          if (IMG.aura.complete && IMG.aura.naturalWidth) {
+            const af = Math.floor(t * 9) % 6;
+            bctx.globalAlpha = 0.72;
+            bctx.drawImage(IMG.aura, af * 32, 0, 32, 32, bx - 16, by - 18, 32, 32);
+            bctx.globalAlpha = 1;
+          }
+          if (mb.kind === 'fish_school' && IMG.foodFish.complete) {
+            bctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
+            bctx.beginPath();
+            bctx.ellipse(bx, by, 9 + Math.sin(t * 6) * 2, 4.5, 0, 0, Math.PI * 2);
+            bctx.stroke();
+            bctx.drawImage(IMG.foodFish, 0, 0, 16, 16, bx - 8, by - 12 + bob, 15, 15);
+          } else if (mb.kind === 'honey' && IMG.foodHoney.complete) {
+            bctx.drawImage(IMG.foodHoney, 0, 0, 16, 16, bx - 8, by - 12 + bob, 16, 16);
+          } else if (IMG.chest.complete) {
+            bctx.drawImage(IMG.chest, 0, 0, 16, 14, bx - 8, by - 11 + bob, 16, 14);
+          }
+          // Tiny golden '!' indicator above interactive discovery
+          bctx.fillStyle = '#fef08a';
+          bctx.fillRect(bx - 1, by - 20 + bob, 2, 5);
+          bctx.fillRect(bx - 1, by - 13 + bob, 2, 2);
+          bctx.restore();
+        },
+      });
+    });
+
+    // Festival Banquet Table & Colorful Bunting Garlands across Plazas!
+    if (state.weather === 'festival') {
+      if (IMG.foodOnigiri.complete && sites.table) {
+        addSprite('foodOnigiri', 0, 0, 16, 16, tb[0] + 0.2, tb[1] - 0.35, 20);
+        addSprite('foodMeat', 0, 0, 16, 16, tb[0] + 1.1, tb[1] - 0.38, 20);
+        addSprite('foodHoney', 0, 0, 16, 16, tb[0] + 2.0, tb[1] - 0.35, 20);
+      }
+      const pr = sites.plaza_rect || [17, 9, 21, 12];
+      const garlandSpans = [[[pr[0] - 1.2, pr[1] - 0.8], [pr[2] + 2.2, pr[1] - 0.8]], [[pr[0] - 1.2, pr[3] + 0.8], [pr[2] + 2.2, pr[3] + 0.8]]];
+      if (built.includes('east_village') && layout.tile_nodes?.east_village) {
+        const evn = layout.tile_nodes.east_village;
+        garlandSpans.push([[evn[0] - 3.0, evn[1] - 1.2], [evn[0] + 3.0, evn[1] - 1.2]]);
+      }
+      if (built.includes('south_village') && layout.tile_nodes?.south_village) {
+        const svn = layout.tile_nodes.south_village;
+        garlandSpans.push([[svn[0] - 3.0, svn[1] - 1.2], [svn[0] + 3.0, svn[1] - 1.2]]);
+      }
+      const pennantColors = ['#fb7185', '#fbbf24', '#34d399', '#38bdf8', '#c084fc'];
+      garlandSpans.forEach(([p0, p1], gIdx) => {
+        list.push({
+          sortY: Math.max(p0[1], p1[1]) * TILE + 24,
+          draw: () => {
+            const x0 = p0[0] * TILE, y0 = p0[1] * TILE - 12;
+            const x1 = p1[0] * TILE, y1 = p1[1] * TILE - 12;
+            bctx.save();
+            // Wooden festival poles
+            bctx.fillStyle = '#78350f';
+            bctx.fillRect(Math.round(x0 - 1), Math.round(y0), 2, 15);
+            bctx.fillRect(Math.round(x1 - 1), Math.round(y1), 2, 15);
+            // Swaying string + colorful triangle pennants + glowing lanterns
+            const steps = 10;
+            bctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
+            bctx.lineWidth = 0.9;
+            bctx.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const u = i / steps;
+              const sag = Math.sin(u * Math.PI) * (5 + Math.sin(t * 3.5 + gIdx) * 1.3);
+              const px = x0 + (x1 - x0) * u;
+              const py = y0 + (y1 - y0) * u + sag;
+              if (i === 0) bctx.moveTo(px, py); else bctx.lineTo(px, py);
+            }
+            bctx.stroke();
+            for (let i = 1; i < steps; i++) {
+              const u = i / steps;
+              const sag = Math.sin(u * Math.PI) * (5 + Math.sin(t * 3.5 + gIdx) * 1.3);
+              const px = Math.round(x0 + (x1 - x0) * u);
+              const py = Math.round(y0 + (y1 - y0) * u + sag);
+              bctx.fillStyle = pennantColors[(i + gIdx) % pennantColors.length];
+              bctx.beginPath();
+              bctx.moveTo(px - 3, py);
+              bctx.lineTo(px + 3, py);
+              bctx.lineTo(px + Math.sin(t * 5 + i) * 1, py + 6);
+              bctx.closePath();
+              bctx.fill();
+              if (i % 2 === 0) {
+                bctx.fillStyle = '#fef08a';
+                bctx.fillRect(px - 1, py - 1, 2, 2);
+              }
+            }
+            bctx.restore();
+          },
+        });
+      });
+    }
+
     // 7. Roaming Ambient Animals anchored to procedural districts
     animals.forEach(an => {
       if (an.req && !built.includes(an.req)) return;
@@ -1407,46 +1544,47 @@
     const isCherryBiome = snapshot?.world?.biome === 'cherry_blossom';
     const leafImg = (snapshot?.world?.biome === 'golden_autumn' && IMG.leaf.complete) ? IMG.leaf : IMG.leafPink;
 
+    // Ground-level weather details (cloud shadows, puddle splashes, drifting petals) BEFORE lightmap
     if (weather === 'rain') {
-      if (IMG.rainSplash.complete && IMG.rainSplash.naturalWidth) {
-        rainSplashes.forEach(sp => {
-          sp.t = (sp.t + dt * 7) % 3;
-          const f = Math.floor(sp.t);
-          bctx.globalAlpha = 0.65;
-          bctx.drawImage(IMG.rainSplash, f * 8, 0, 8, 8, Math.round(sp.x), Math.round(sp.y), 8, 8);
-        });
+      if (IMG.clouds.complete && IMG.clouds.naturalWidth) {
+        const cx = ((t * 20) % (VW + 220)) - 140;
+        bctx.save();
+        bctx.globalAlpha = 0.26;
+        bctx.drawImage(IMG.clouds, Math.round(cx), 24, 185, 78);
+        bctx.drawImage(IMG.clouds, Math.round((cx + 390) % (VW + 220) - 120), 205, 200, 86);
+        bctx.drawImage(IMG.clouds, Math.round((cx + 760) % (VW + 220) - 120), 425, 185, 80);
+        bctx.restore();
       }
-      bctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
-      bctx.lineWidth = 1;
-      raindrops.forEach(rd => {
-        rd.x -= rd.speed * 0.28 * dt;
-        rd.y += rd.speed * dt;
-        if (rd.y > VH) { rd.y = -8; rd.x = Math.random() * (VW + 60); }
-        if (rd.x < -10) rd.x += VW + 40;
-        bctx.beginPath();
-        bctx.moveTo(Math.round(rd.x), Math.round(rd.y));
-        bctx.lineTo(Math.round(rd.x - 3), Math.round(rd.y + 7));
-        bctx.stroke();
+      rainSplashes.forEach((sp, idx) => {
+        sp.t = (sp.t + dt * 9.0) % 3;
+        const f = Math.floor(sp.t);
+        if (IMG.rainSplash.complete && IMG.rainSplash.naturalWidth) {
+          bctx.globalAlpha = 0.9;
+          bctx.drawImage(IMG.rainSplash, f * 8, 0, 8, 8, Math.round(sp.x), Math.round(sp.y), 10, 10);
+        }
+        if (idx % 2 === 0) {
+          bctx.strokeStyle = `rgba(186, 230, 253, ${(1 - sp.t / 3) * 0.7})`;
+          bctx.lineWidth = 1.1;
+          bctx.beginPath();
+          bctx.ellipse(sp.x + 4, sp.y + 6, 2 + sp.t * 3.0, 1 + sp.t * 1.4, 0, 0, Math.PI * 2);
+          bctx.stroke();
+        }
       });
       bctx.globalAlpha = 1;
     } else if (leafImg.complete && leafImg.naturalWidth) {
-      const count = weather === 'festival' ? petals.length : (isCherryBiome ? 26 : 14);
+      const count = weather === 'festival' ? petals.length : (isCherryBiome ? 26 : 12);
       for (let i = 0; i < count; i++) {
         const pt = petals[i];
-        const mult = weather === 'festival' ? 1.7 : 1.0;
+        const mult = weather === 'festival' ? 1.75 : 1.0;
         pt.x += pt.vx * mult * dt;
         pt.y += pt.vy * mult * dt + Math.sin(t * 2.2 + pt.x * 0.06) * 4 * dt;
         if (pt.x > VW + 10) pt.x = -8;
         if (pt.y > VH + 10) pt.y = -8;
         const f = Math.floor(t * 4.5 + pt.frame) % 6;
-        bctx.globalAlpha = pt.a * (weather === 'festival' ? 0.9 : 0.65);
+        bctx.globalAlpha = pt.a * (weather === 'festival' ? 0.95 : 0.62);
         bctx.drawImage(leafImg, f * 12, 0, 12, 7, Math.round(pt.x), Math.round(pt.y), 10, 6);
       }
       bctx.globalAlpha = 1;
-      if (weather === 'festival' && Math.random() < dt * 2.8) {
-        const hub = layout.tile_nodes?.hub || [19.5, 10.8];
-        spawnBurst((hub[0] + (Math.random() - 0.5) * 14) * TILE, (hub[1] - 3 + (Math.random() - 0.5) * 8) * TILE, 'gold', 12);
-      }
     }
 
     if (weather !== 'rain' && IMG.clouds.complete && IMG.clouds.naturalWidth) {
@@ -1458,14 +1596,17 @@
       bctx.restore();
     }
 
-    // Dynamic Day / Sunset / Starry Night Lightmap
+    // Dynamic Day / Sunset / Starry Night / Storm & Festival Twilight Lightmap
     const h = state.hour != null ? state.hour : 12;
     const built = state.unlocked_buildings || [];
     const sites = layout.sites || {};
     let nightAlpha = 0;
 
     if (weather === 'rain') {
-      bctx.fillStyle = 'rgba(30, 58, 95, 0.18)';
+      bctx.fillStyle = 'rgba(12, 32, 64, 0.30)';
+      bctx.fillRect(0, 0, VW, VH);
+    } else if (weather === 'festival') {
+      bctx.fillStyle = 'rgba(88, 28, 135, 0.16)';
       bctx.fillRect(0, 0, VW, VH);
     }
 
@@ -1482,6 +1623,8 @@
       bctx.fillStyle = `rgba(234, 138, 46, ${0.12 * u})`;
       bctx.fillRect(0, 0, VW, VH);
     }
+    if (weather === 'rain') nightAlpha = Math.max(nightAlpha, 0.34);
+    if (weather === 'festival') nightAlpha = Math.max(nightAlpha, 0.30);
 
     if (nightAlpha > 0.03) {
       lctx.clearRect(0, 0, VW, VH);
@@ -1542,6 +1685,188 @@
         bctx.fillRect(Math.round(ff.x), Math.round(ff.y), 2, 2);
       });
     }
+
+    // HIGH-CONTRAST SKY FX LAYER (rendered ABOVE lightBuf so rain streaks, lightning, sky lanterns & fireworks glow vividly!)
+    if (weather === 'rain') {
+      // Concentric raindrop rings directly on the surface of lakes & rivers!
+      const wrects = layout.water_rects || [];
+      if (wrects.length) {
+        for (let i = 0; i < 16; i++) {
+          const r = wrects[i % wrects.length];
+          const phase = (t * 1.9 + i * 0.41) % 1;
+          const rx = ((r[0] + r[2]) * 0.5 + Math.sin(i * 3.7) * Math.max(0.5, (r[2] - r[0]) * 0.35)) * TILE;
+          const ry = ((r[1] + r[3]) * 0.5 + Math.cos(i * 2.3) * Math.max(0.5, (r[3] - r[1]) * 0.35)) * TILE;
+          bctx.strokeStyle = `rgba(224, 242, 254, ${(1 - phase) * 0.65})`;
+          bctx.lineWidth = 1.0;
+          bctx.beginPath();
+          bctx.ellipse(rx, ry, 2 + phase * 9, 1 + phase * 4.5, 0, 0, Math.PI * 2);
+          bctx.stroke();
+        }
+      }
+      const gust = Math.sin(t * 1.5) * 0.09;
+      raindrops.forEach(rd => {
+        rd.x -= rd.speed * (0.36 + gust) * dt;
+        rd.y += rd.speed * dt;
+        if (rd.y > VH + 18) { rd.y = -18; rd.x = Math.random() * (VW + 150); }
+        if (rd.x < -24) rd.x += VW + 130;
+        const len = rd.fg ? 19 : 11;
+        const dx = rd.fg ? -7 : -4;
+        bctx.strokeStyle = rd.fg ? 'rgba(224, 242, 254, 0.88)' : 'rgba(148, 196, 232, 0.48)';
+        bctx.lineWidth = rd.fg ? 1.5 : 1.0;
+        bctx.beginPath();
+        bctx.moveTo(Math.round(rd.x), Math.round(rd.y));
+        bctx.lineTo(Math.round(rd.x + dx), Math.round(rd.y + len));
+        bctx.stroke();
+      });
+
+      nextThunderAt -= dt;
+      if (nextThunderAt <= 0) {
+        nextThunderAt = 5.5 + Math.random() * 5.0;
+        lightningFlash = 0.38;
+        const qPos = layout.sites?.tower || layout.sites?.quarry || [32, 6];
+        lightningBolt = { x: (qPos[0] + 1.5) * TILE, y: (qPos[1] + 1.2) * TILE, t: 0, dur: 0.45 };
+        SFX.thunder();
+      }
+      if (lightningBolt) {
+        lightningBolt.t += dt;
+        if (lightningBolt.t < lightningBolt.dur && IMG.thunder.complete && IMG.thunder.naturalWidth) {
+          const tf = Math.min(7, Math.floor((lightningBolt.t / lightningBolt.dur) * 8));
+          bctx.drawImage(IMG.thunder, tf * 20, 0, 20, 28, Math.round(lightningBolt.x - 16), Math.round(lightningBolt.y - 36), 32, 44);
+        } else if (lightningBolt.t >= lightningBolt.dur) {
+          lightningBolt = null;
+        }
+      }
+    }
+
+    if (lightningFlash > 0.01) {
+      bctx.fillStyle = `rgba(224, 242, 254, ${lightningFlash})`;
+      bctx.fillRect(0, 0, VW, VH);
+      lightningFlash *= Math.exp(-7.0 * dt);
+    }
+
+    if (weather === 'festival') {
+      // Fluttering festive confetti ribbons across the whole sky!
+      const confettiPalette = ['#fb7185', '#fbbf24', '#34d399', '#38bdf8', '#e879f9'];
+      for (let i = 0; i < 36; i++) {
+        const cx = ((i * 97 + t * (16 + (i % 5) * 4) + Math.sin(t * 2.4 + i) * 18) % VW + VW) % VW;
+        const cy = ((i * 61 + t * (24 + (i % 4) * 5)) % VH);
+        bctx.fillStyle = confettiPalette[i % confettiPalette.length];
+        bctx.fillRect(Math.round(cx), Math.round(cy), (i + Math.floor(t * 6)) % 2 ? 3 : 2, 2);
+      }
+
+      const spawnRate = fireworks.length < 3 ? 7.5 : 3.2;
+      if (Math.random() < dt * spawnRate) {
+        const palette = ['#fb7185', '#fbbf24', '#22d3ee', '#34d399', '#e879f9', '#fde047'];
+        const lx = 110 + Math.random() * (VW - 220);
+        const ly = 210 + Math.random() * (VH - 270);
+        fireworks.push({
+          x: lx,
+          y: ly,
+          targetY: Math.max(58, ly - 110 - Math.random() * 75),
+          vy: -220 - Math.random() * 55,
+          vx: (Math.random() - 0.5) * 30,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          exploded: false,
+          flash: 0,
+          sparks: [],
+        });
+      }
+      if (Math.random() < dt * 2.6 && skyLanterns.length < 24) {
+        skyLanterns.push({
+          x: 50 + Math.random() * (VW - 100),
+          y: VH - 14,
+          vy: -22 - Math.random() * 14,
+          ph: Math.random() * 6.28,
+          life: 1.0,
+        });
+      }
+    }
+
+    skyLanterns = skyLanterns.filter(sl => sl.y > -20 && sl.life > 0.05);
+    skyLanterns.forEach(sl => {
+      sl.y += sl.vy * dt;
+      sl.x += Math.sin(t * 1.6 + sl.ph) * 9 * dt;
+      if (weather !== 'festival') sl.life -= dt * 0.4;
+      bctx.save();
+      bctx.globalAlpha = Math.min(1, sl.life);
+      const rg = bctx.createRadialGradient(sl.x, sl.y, 1, sl.x, sl.y, 13);
+      rg.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+      rg.addColorStop(0.45, 'rgba(251, 146, 60, 0.45)');
+      rg.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      bctx.fillStyle = rg;
+      bctx.beginPath();
+      bctx.arc(sl.x, sl.y, 13, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.fillStyle = '#ea580c';
+      bctx.fillRect(Math.round(sl.x - 3), Math.round(sl.y - 4), 6, 7);
+      bctx.fillStyle = '#fef08a';
+      bctx.fillRect(Math.round(sl.x - 2), Math.round(sl.y - 2.5), 4, 4);
+      bctx.restore();
+    });
+
+    fireworks = fireworks.filter(fw => !fw.exploded || fw.sparks.length > 0);
+    fireworks.forEach(fw => {
+      if (!fw.exploded) {
+        fw.x += fw.vx * dt;
+        fw.y += fw.vy * dt;
+        bctx.fillStyle = '#fef08a';
+        bctx.fillRect(Math.round(fw.x - 1.5), Math.round(fw.y - 1.5), 3, 5);
+        bctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+        bctx.fillRect(Math.round(fw.x - 1), Math.round(fw.y + 4), 2, 7);
+        if (fw.y <= fw.targetY) {
+          fw.exploded = true;
+          fw.flash = 1.0;
+          SFX.firework();
+          const count = 30;
+          for (let i = 0; i < count; i++) {
+            const inner = i % 3 === 0;
+            const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.1;
+            const spd = inner ? (28 + Math.random() * 20) : (58 + Math.random() * 46);
+            fw.sparks.push({
+              x: fw.x,
+              y: fw.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              life: 0.95 + Math.random() * 0.35,
+              maxLife: 1.25,
+              color: inner ? '#fef08a' : fw.color,
+            });
+          }
+        }
+      } else {
+        if (fw.flash > 0.04) {
+          bctx.save();
+          const bg = bctx.createRadialGradient(fw.x, fw.y, 2, fw.x, fw.y, 44);
+          bg.addColorStop(0, `rgba(255, 255, 255, ${fw.flash * 0.65})`);
+          bg.addColorStop(0.4, `rgba(253, 224, 71, ${fw.flash * 0.25})`);
+          bg.addColorStop(1, 'rgba(253, 224, 71, 0)');
+          bctx.fillStyle = bg;
+          bctx.beginPath();
+          bctx.arc(fw.x, fw.y, 44, 0, Math.PI * 2);
+          bctx.fill();
+          bctx.restore();
+          fw.flash *= Math.exp(-6.5 * dt);
+        }
+        fw.sparks = fw.sparks.filter(sp => sp.life > 0);
+        fw.sparks.forEach(sp => {
+          sp.life -= dt;
+          sp.vy += 36 * dt;
+          sp.vx *= (1 - 0.85 * dt);
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          const al = Math.max(0, sp.life / sp.maxLife);
+          bctx.save();
+          bctx.globalAlpha = al;
+          bctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+          bctx.fillRect(Math.round(sp.x - 2), Math.round(sp.y - 2), 5, 5);
+          bctx.fillStyle = sp.color;
+          bctx.fillRect(Math.round(sp.x - 1.5), Math.round(sp.y - 1.5), 3.5, 3.5);
+          bctx.globalAlpha = al * 0.45;
+          bctx.fillRect(Math.round(sp.x - sp.vx * 0.045), Math.round(sp.y - sp.vy * 0.045), 2.5, 2.5);
+          bctx.restore();
+        });
+      }
+    });
   }
 
   function drawMinimap(rect, layout) {
@@ -1649,29 +1974,29 @@
     ctx.drawImage(buf, Math.round(rect.x), Math.round(rect.y), Math.round(rect.w), Math.round(rect.h));
     drawMinimap(rect, layout);
 
-    // Dynamic Zone Signs driven by layout coordinates!
+    // Smart Decluttered Zone Signs: clean map by default; show on mouse hover, active construction, or 🏷️ toggle!
     const sites = layout.sites || {};
     const tn = layout.tile_nodes || {};
     const buildingLevel = base => 1 + built.filter(id => new RegExp(`^${base}_[0-9]+$`).test(id)).length;
 
     const signs = [
-      { label: '🪵 Bosque',  tx: tn.forest[0] - 1.5, ty: Math.max(1.2, tn.forest[1] - 4.4) },
-      { label: '🏠 Casa',    tx: sites.house1[0] + 2.0, ty: sites.house1[1] - 0.3 },
-      { label: 'Plaza',      tx: tn.hub[0], ty: tn.hub[1] - 2.3 },
-      { label: '🌀 Portal',  tx: sites.portal[0] + 2.0, ty: sites.portal[1] - 0.3, cyan: Boolean(snapshot.travel?.enabled) },
-      { label: '🪨 Cantera', tx: sites.quarry[0] + 2.0, ty: Math.max(1.2, sites.quarry[1] - 0.3) },
+      { label: '🪵 Bosque', sub: 'Clic dcho. → talar madera', task: 'chop', tx: tn.forest[0] - 1.2, ty: Math.max(1.4, tn.forest[1] - 3.6), r: 4.5 },
+      { label: '🏠 Casa', sub: 'Comedor y descanso', task: 'sleep', tx: sites.house1[0] + 2.0, ty: sites.house1[1] + 0.6, r: 3.6 },
+      { label: '🔥 Plaza Central', sub: 'Clic dcho. → charlar', task: 'chat', tx: tn.hub[0], ty: tn.hub[1] - 1.6, r: 3.5 },
+      { label: '🌀 Portal de Mundos', sub: 'Viajes entre aldeas', task: 'chat', tx: sites.portal[0] + 2.0, ty: sites.portal[1] + 0.5, r: 3.0, cyan: Boolean(snapshot.travel?.enabled) },
+      { label: '🪨 Cantera', sub: 'Clic dcho. → picar mineral', task: 'mine', tx: sites.quarry[0] + 2.0, ty: Math.max(1.4, sites.quarry[1] + 1.0), r: 4.5 },
     ];
-    if (built.includes('farm')) signs.push({ label: `🌾 Huerto Nv.${buildingLevel('farm')}`, tx: sites.farm[0] + 2.7, ty: sites.farm[1] - 1.3 });
-    if (built.includes('market')) signs.push({ label: `🏪 Mercado Nv.${buildingLevel('market')}`, tx: sites.market[0] + 3.2, ty: sites.market[1] - 0.4 });
-    if (built.includes('house2')) signs.push({ label: '🏠 Posada', tx: sites.house2[0] + 2.0, ty: sites.house2[1] - 0.3 });
-    if (built.includes('windmill')) signs.push({ label: '⚙️ Molino', tx: sites.windmill[0] + 1.5, ty: sites.windmill[1] - 1.1 });
-    if (built.includes('workshop')) signs.push({ label: `⚒️ Forja Nv.${buildingLevel('workshop')}`, tx: sites.workshop[0] + 2.0, ty: sites.workshop[1] - 0.3 });
-    if (built.includes('tower')) signs.push({ label: '📡 Torre IoT', tx: sites.tower[0] + 1.5, ty: Math.max(0.8, sites.tower[1] - 0.4) });
-    if (built.includes('dock')) signs.push({ label: '🎣 Puerto', tx: sites.dock[0] + 1.0, ty: sites.dock[1] - 0.6 });
-    if (built.includes('torii')) signs.push({ label: '⛩️ Santuario', tx: sites.torii[0] + 1.5, ty: sites.torii[1] - 0.4 });
-    if (built.includes('wonder')) signs.push({ label: '✨ Maravilla', tx: sites.wonder[0] + 2.0, ty: sites.wonder[1] - 0.8, gold: true });
-    if (built.includes('east_village')) signs.push({ label: `🏘️ Aldea Este Nv.${buildingLevel('east_village')}`, tx: sites.east_village[0] + 4.0, ty: sites.east_village[1] - 0.5 });
-    if (built.includes('south_village')) signs.push({ label: `🏘️ Aldea Sur Nv.${buildingLevel('south_village')}`, tx: sites.south_village[0] + 4.0, ty: sites.south_village[1] - 0.5 });
+    if (built.includes('farm')) signs.push({ label: `🌾 Huerto Nv.${buildingLevel('farm')}`, sub: 'Clic dcho. → cosechar', task: 'farm', tx: sites.farm[0] + 2.7, ty: sites.farm[1] + 0.6, r: 4.0 });
+    if (built.includes('market')) signs.push({ label: `🏪 Mercado Nv.${buildingLevel('market')}`, sub: 'Clic dcho. → comerciar 🪙', task: 'trade', tx: sites.market[0] + 3.2, ty: sites.market[1] + 0.6, r: 4.2 });
+    if (built.includes('house2')) signs.push({ label: '🏠 Posada', sub: '+75⚡ descanso rápido', task: 'sleep', tx: sites.house2[0] + 2.0, ty: sites.house2[1] + 0.6, r: 3.5 });
+    if (built.includes('windmill')) signs.push({ label: '⚙️ Molino', sub: '+2 comida por cosecha', task: 'farm', tx: sites.windmill[0] + 1.5, ty: sites.windmill[1] + 0.5, r: 3.2 });
+    if (built.includes('workshop')) signs.push({ label: `⚒️ Forja Nv.${buildingLevel('workshop')}`, sub: 'Herramientas mejoradas', task: 'build', tx: sites.workshop[0] + 2.0, ty: sites.workshop[1] + 0.6, r: 3.8 });
+    if (built.includes('tower')) signs.push({ label: '📡 Torre IoT', sub: 'Antena /api/stimulus (+XP)', task: 'chat', tx: sites.tower[0] + 1.5, ty: Math.max(1.2, sites.tower[1] + 0.6), r: 3.2 });
+    if (built.includes('dock')) signs.push({ label: '🎣 Embarcadero', sub: 'Clic dcho. → pescar en laguna', task: 'fish', tx: sites.dock[0] + 1.0, ty: sites.dock[1] - 0.2, r: 3.2 });
+    if (built.includes('torii')) signs.push({ label: '⛩️ Santuario Torii', sub: '-28% fatiga y +ánimo', task: 'chat', tx: sites.torii[0] + 1.5, ty: sites.torii[1] + 0.2, r: 3.2 });
+    if (built.includes('wonder')) signs.push({ label: '✨ Gran Maravilla Solar', sub: '+50% XP global', task: 'chat', tx: sites.wonder[0] + 2.0, ty: sites.wonder[1] + 0.4, r: 3.8, gold: true });
+    if (built.includes('east_village')) signs.push({ label: `🏘️ Aldea Este Nv.${buildingLevel('east_village')}`, sub: 'Asentamiento y mercado', task: 'trade', tx: sites.east_village[0] + 4.0, ty: sites.east_village[1] + 0.5, r: 5.2 });
+    if (built.includes('south_village')) signs.push({ label: `🏘️ Aldea Sur Nv.${buildingLevel('south_village')}`, sub: 'Asentamiento agrícola y cantera', task: 'farm', tx: sites.south_village[0] + 4.0, ty: sites.south_village[1] + 0.5, r: 5.2 });
 
     const nxt = st.next_building;
     const bProg = nxt && (st.build_progress || {})[nxt.id];
@@ -1679,61 +2004,91 @@
       const sk = sites[nxt.id] ? nxt.id : nxt.base;
       const anc = sites[sk];
       if (anc && anc.length === 2) {
-        signs.push({ label: `🏗️ ${nxt.name} ${Math.round(bProg * 100)}%`, tx: anc[0] + 2.0, ty: anc[1] - 0.6, gold: true });
+        signs.push({ label: `🏗️ ${nxt.name} ${Math.round(bProg * 100)}%`, tx: anc[0] + 2.0, ty: anc[1] - 0.4, r: 3.5, gold: true, always: true });
       }
     }
+    (st.map_bonuses || []).forEach(mb => {
+      signs.push({ label: mb.label, tx: mb.tx, ty: mb.ty - 1.5, r: 2.6, gold: true, bonusId: mb.id, always: true });
+    });
 
-    ctx.font = '700 10px -apple-system, sans-serif';
+    let hoveredSign = null;
+    if (hoverWorld) {
+      let bestDist = 999;
+      signs.forEach(s => {
+        const d = Math.hypot(hoverWorld.tx - s.tx, hoverWorld.ty - (s.ty + 1.2));
+        if (d < (s.r || 3.4) && d < bestDist) {
+          bestDist = d;
+          hoveredSign = s;
+        }
+      });
+    }
+
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     signs.forEach(s => {
+      const isHov = hoveredSign === s;
+      if (!showAllLabels && !s.always && !isHov) return;
       const sx = rect.x + s.tx * TILE * rect.scale;
-      const sy = rect.y + s.ty * TILE * rect.scale;
-      const sw = ctx.measureText(s.label).width + 11;
-      ctx.fillStyle = s.gold ? 'rgba(69, 26, 3, 0.9)' : (s.cyan ? 'rgba(8, 51, 68, 0.9)' : 'rgba(15, 23, 42, 0.76)');
-      ctx.strokeStyle = s.gold ? 'rgba(251, 191, 36, 0.85)' : (s.cyan ? 'rgba(34, 211, 238, 0.75)' : 'rgba(255, 255, 255, 0.22)');
-      ctx.lineWidth = 1;
+      const sy = rect.y + (s.ty - (isHov ? 0.5 : 0)) * TILE * rect.scale;
+      const text = isHov && s.sub ? `${s.label} · ${s.sub}` : s.label;
+      ctx.font = isHov ? '700 10.5px -apple-system, sans-serif' : '700 9.5px -apple-system, sans-serif';
+      const sw = ctx.measureText(text).width + 12;
+      ctx.fillStyle = s.gold ? 'rgba(69, 26, 3, 0.92)' : (s.cyan ? 'rgba(8, 51, 68, 0.92)' : 'rgba(15, 23, 42, 0.86)');
+      ctx.strokeStyle = isHov ? '#fbbf24' : (s.gold ? 'rgba(251, 191, 36, 0.82)' : (s.cyan ? 'rgba(34, 211, 238, 0.72)' : 'rgba(255, 255, 255, 0.2)'));
+      ctx.lineWidth = isHov ? 1.3 : 1;
       ctx.beginPath();
-      ctx.roundRect(sx - sw / 2, sy - 7.5, sw, 15, 5);
+      ctx.roundRect(sx - sw / 2, sy - 8, sw, 16, 5);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = s.gold ? '#fde68a' : (s.cyan ? '#a5f3fc' : '#f1f5f9');
-      ctx.fillText(s.label, sx, sy + 0.5);
+      ctx.fillText(text, sx, sy + 0.5);
     });
 
-    // Villager Nameplates, Rank Emblems, Origin Badges & Speech Bubbles
+    // Clean, Non-Overlapping Villager Nameplates & Contextual Bubbles
+    const placedLabels = [];
     projected.forEach(({ n, sm }) => {
       const sx = rect.x + sm.x * rect.scale;
       const sy = rect.y + sm.y * rect.scale;
       const headY = sy - 15.5 * rect.scale;
       const isSel = n.npc_id === selectedNpcId;
+      const isHovNpc = hoverWorld && Math.hypot(hoverWorld.tx * TILE - sm.x, hoverWorld.ty * TILE - sm.y) < 18;
       const origin = n.origin_world_id || snapshot.world.world_id;
       const isForeign = origin !== snapshot.world.world_id;
       const rankPrefix = (n.rank_tier || 0) >= 2 ? `${n.rank_badge} ` : '';
-      const label = isForeign ? `🌍 ${rankPrefix}${n.name} · ${origin}` : `${rankPrefix}${n.name}`;
+      const shortName = (isSel || isHovNpc) ? n.name : String(n.name || '').split(' ')[0];
+      const label = isForeign ? `🌍 ${rankPrefix}${shortName} · ${origin}` : `${rankPrefix}${shortName}`;
 
-      ctx.font = '800 10.5px -apple-system, sans-serif';
-      const nw = ctx.measureText(label).width + 12;
-      ctx.fillStyle = isSel ? 'rgba(120, 53, 15, 0.94)' : (isForeign ? 'rgba(8, 51, 68, 0.92)' : 'rgba(2, 6, 23, 0.82)');
-      ctx.strokeStyle = isSel ? '#fbbf24' : (isForeign ? '#22d3ee' : 'rgba(255,255,255,0.14)');
+      ctx.font = (isSel || isForeign) ? '800 10px -apple-system, sans-serif' : '700 9.5px -apple-system, sans-serif';
+      const nw = ctx.measureText(label).width + 10;
+      let labelY = sy + 4;
+      for (const pl of placedLabels) {
+        if (Math.abs(pl.x - sx) < (pl.w + nw) * 0.48 && Math.abs(pl.y - labelY) < 15) {
+          labelY = pl.y + 15;
+        }
+      }
+      placedLabels.push({ x: sx, y: labelY, w: nw });
+
+      ctx.fillStyle = isSel ? 'rgba(120, 53, 15, 0.94)' : (isForeign ? 'rgba(8, 51, 68, 0.92)' : 'rgba(2, 6, 23, 0.68)');
+      ctx.strokeStyle = isSel ? '#fbbf24' : (isForeign ? '#22d3ee' : 'rgba(255,255,255,0.12)');
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(sx - nw / 2, sy + 4, nw, 15.5, 6);
+      ctx.roundRect(sx - nw / 2, labelY, nw, 14, 5);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = isSel ? '#fef3c7' : (isForeign ? '#cffafe' : '#f8fafc');
-      ctx.fillText(label, sx, sy + 12.2);
+      ctx.fillStyle = isSel ? '#fef3c7' : (isForeign ? '#cffafe' : '#f1f5f9');
+      ctx.fillText(label, sx, labelY + 7.4);
 
       if (n.reward_ticks > 0 && n.reward_text) {
         const lift = (24 - Math.min(24, n.reward_ticks)) * 1.1;
-        ctx.font = '800 12px -apple-system, sans-serif';
+        ctx.font = '800 11.5px -apple-system, sans-serif';
         ctx.fillStyle = '#0f172a';
-        ctx.fillText(n.reward_text, sx + 1, headY - 26 - lift + 1);
+        ctx.fillText(n.reward_text, sx + 1, headY - 24 - lift + 1);
         ctx.fillStyle = '#fde047';
-        ctx.fillText(n.reward_text, sx, headY - 26 - lift);
+        ctx.fillText(n.reward_text, sx, headY - 24 - lift);
       }
 
-      const actEmoji = n.current_action === 'eat' ? '🍙'
+      const festNote = (st.weather === 'festival' && (n.current_action === 'chat' || n.celebrate_ticks > 0)) ? (Math.floor(t * 3 + n.slot) % 2 ? '♪' : '♫') : '';
+      const actEmoji = festNote || (n.current_action === 'eat' ? '🍙'
         : n.current_action === 'sleep' ? '💤'
         : n.current_action === 'chop' ? '🪓'
         : n.current_action === 'mine' ? '⛏️'
@@ -1741,34 +2096,37 @@
         : n.current_action === 'fish' ? '🎣'
         : n.current_action === 'build' ? '🏗️'
         : n.current_action === 'trade' ? '🪙'
-        : (n.boost_ticks > 0 ? '⚡' : (n.slow ? '😩' : ''));
+        : (n.boost_ticks > 0 ? '⚡' : (n.slow ? '😩' : '')));
 
-      if (n.speech_ticks > 0 && n.speech) {
-        ctx.font = '700 11px -apple-system, sans-serif';
-        const sw = ctx.measureText(n.speech).width + 15;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
-        ctx.lineWidth = 1.2;
+      if (n.speech_ticks > 0 && n.speech && (isSel || isForeign || st.weather === 'festival')) {
+        ctx.font = '700 10.5px -apple-system, sans-serif';
+        const sw = ctx.measureText(n.speech).width + 13;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.4)';
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.roundRect(sx - sw / 2, headY - 23, sw, 20, 8);
+        ctx.roundRect(sx - sw / 2, headY - 22, sw, 18, 7);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#0f172a';
         ctx.fillText(n.speech, sx, headY - 12.5);
-      } else if ((n.bubble_ticks > 0 && n.bubble) || actEmoji) {
-        const icon = actEmoji || n.bubble;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      } else if (actEmoji) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(sx, headY - 11, 11, 0, Math.PI * 2);
+        ctx.arc(sx, headY - 9, 9.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.font = '12.5px sans-serif';
-        ctx.fillText(icon, sx, headY - 10);
+        ctx.stroke();
+        ctx.font = '11px sans-serif';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(actEmoji, sx, headY - 8.5);
       }
     });
 
     ripples = ripples.filter(r => r.a > 0.04);
     ripples.forEach(r => {
-      ctx.strokeStyle = `rgba(251, 191, 36, ${r.a})`;
+      ctx.strokeStyle = r.green ? `rgba(52, 211, 153, ${r.a})` : `rgba(251, 191, 36, ${r.a})`;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
@@ -1792,6 +2150,15 @@
   }
 
   async function sendStimulus(kind) {
+    if (kind === 'festival' && snapshot) {
+      ['#fb7185', '#fbbf24', '#22d3ee', '#e879f9'].forEach((c, idx) => {
+        const lx = (14 + idx * 17) * TILE;
+        const ly = (21 + (idx % 2) * 5) * TILE;
+        fireworks.push({ x: lx, y: ly, targetY: Math.max(60, ly - 95 - idx * 18), vy: -215 - idx * 18, vx: (idx - 1.5) * 10, color: c, exploded: false, flash: 0, sparks: [] });
+      });
+    } else if (kind === 'rain') {
+      nextThunderAt = 0.7;
+    }
     try {
       const res = await fetch('/api/stimulus', {
         method: 'POST',
@@ -1819,8 +2186,20 @@
     }
   }
 
-  // Mouse pan, wheel zoom, minimap click-to-pan, and click-to-select villager
+  async function claimMapBonus(bonus, sx, sy) {
+    if (sx != null) ripples.push({ x: sx, y: sy, r: 6, a: 1.0 });
+    spawnBurst(bonus.tx * TILE, bonus.ty * TILE, 'coin', 14);
+    spawnBurst(bonus.tx * TILE, bonus.ty * TILE, 'gold', 18);
+    SFX.treasure();
+    try {
+      const res = await fetch(`/api/bonuses/${encodeURIComponent(bonus.id)}/claim`, { method: 'POST' });
+      if (res.ok) updateHud(await res.json());
+    } catch {}
+  }
+
+  // Mouse pan, hover inspection, clickable map bonuses, RTS right-click command, and villager select
   canvas.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
     cam.dragging = true;
     cam.dragMoved = false;
     cam.sx = e.clientX;
@@ -1829,6 +2208,16 @@
     cam.spy = cam.panY;
   });
   window.addEventListener('mousemove', e => {
+    if (e.target === canvas && snapshot) {
+      const rect = getScreenRect();
+      const tx = (e.clientX - rect.x) / (TILE * rect.scale);
+      const ty = (e.clientY - rect.y) / (TILE * rect.scale);
+      hoverWorld = (tx >= 0 && tx <= MAP_W && ty >= 0 && ty <= MAP_H) ? { tx, ty } : null;
+      const overBonus = hoverWorld && (snapshot.state?.map_bonuses || []).some(mb => Math.hypot(mb.tx - tx, mb.ty - ty) < 2.2);
+      canvas.style.cursor = cam.dragging ? 'grabbing' : (overBonus ? 'pointer' : 'grab');
+    } else if (!cam.dragging) {
+      hoverWorld = null;
+    }
     if (!cam.dragging) return;
     const dx = e.clientX - cam.sx;
     const dy = e.clientY - cam.sy;
@@ -1843,11 +2232,23 @@
     cam.panY = cam.spy + dy;
   });
   window.addEventListener('mouseup', e => {
+    if (e.button !== 0) return;
     const wasDrag = cam.dragMoved;
     cam.dragging = false;
     if (wasDrag || e.target !== canvas || !snapshot) return;
     const rect = getScreenRect();
-    let best = null, bestD = 44;
+    const tx = (e.clientX - rect.x) / (TILE * rect.scale);
+    const ty = (e.clientY - rect.y) / (TILE * rect.scale);
+
+    // 1. Check clickable map treasures / golden fish schools first!
+    const hitBonus = (snapshot.state?.map_bonuses || []).find(mb => Math.hypot(mb.tx - tx, mb.ty - ty) < 2.4);
+    if (hitBonus) {
+      claimMapBonus(hitBonus, e.clientX, e.clientY);
+      return;
+    }
+
+    // 2. Select villager (and greet if clicking an already-selected villager)
+    let best = null, bestD = 42;
     snapshot.npcs.forEach(n => {
       const sm = smoothNpcs[n.npc_id] || { x: n.x * VW, y: n.y * VH };
       const sx = rect.x + sm.x * rect.scale;
@@ -1856,9 +2257,36 @@
       if (d < bestD) { bestD = d; best = { id: n.npc_id, x: sx, y: sy }; }
     });
     if (best) {
+      const already = selectedNpcId === best.id;
       selectedNpcId = best.id;
-      sendNpcCmd(best.id, 'greet', null, best.x, best.y);
+      ripples.push({ x: best.x, y: best.y, r: 7, a: 0.9 });
+      if (already) sendNpcCmd(best.id, 'greet', null, best.x, best.y);
+      else updateHud(snapshot);
     }
+  });
+  // RTS Right-Click on any map district to command selected villager!
+  canvas.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (!snapshot || !selectedNpcId) return;
+    const layout = getLayout();
+    const tn = layout?.tile_nodes || {};
+    const rect = getScreenRect();
+    const tx = (e.clientX - rect.x) / (TILE * rect.scale);
+    const ty = (e.clientY - rect.y) / (TILE * rect.scale);
+    const targets = [
+      ['forest', 'chop'], ['quarry', 'mine'], ['farm', 'farm'],
+      ['dock', 'fish'], ['market', 'trade'], ['workshop', 'build'],
+      ['house1', 'sleep'], ['house2', 'sleep'], ['hub', 'chat'], ['torii', 'chat'],
+    ];
+    let bestTask = 'chat', bestD = 999;
+    targets.forEach(([nodeKey, task]) => {
+      const pt = tn[nodeKey];
+      if (!pt) return;
+      const d = Math.hypot(pt[0] - tx, pt[1] - ty);
+      if (d < bestD) { bestD = d; bestTask = task; }
+    });
+    ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 1.0, green: true });
+    sendNpcCmd(selectedNpcId, 'assign', bestTask);
   });
   canvas.addEventListener('dblclick', () => {
     cam.zoom = 1.0; cam.panX = 0; cam.panY = 0; cam.followNpc = false;
@@ -1896,9 +2324,46 @@
     document.getElementById('minimapWrap').classList.toggle('hidden', !minimapOpen);
     document.getElementById('btnMinimap').classList.toggle('active', minimapOpen);
   };
+  document.getElementById('btnLabels').onclick = () => {
+    showAllLabels = !showAllLabels;
+    document.getElementById('btnLabels').classList.toggle('active', showAllLabels);
+  };
   document.getElementById('btnFollow').onclick = () => {
     cam.followNpc = !cam.followNpc;
     document.getElementById('btnFollow').classList.toggle('active', cam.followNpc);
+  };
+  document.querySelectorAll('.side-tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.side-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const key = tab.dataset.stab;
+      document.getElementById('paneNpcs').classList.toggle('active', key === 'npcs');
+      document.getElementById('paneEmpire').classList.toggle('active', key === 'empire');
+      document.getElementById('paneEvents').classList.toggle('active', key === 'events');
+    };
+  });
+  document.getElementById('btnBoostBuild').onclick = async () => {
+    try {
+      const res = await fetch('/api/projects/boost', { method: 'POST' });
+      if (res.ok) {
+        SFX.fanfare();
+        updateHud(await res.json());
+      }
+    } catch {}
+  };
+  document.getElementById('btnBanquet').onclick = async () => {
+    try {
+      const res = await fetch('/api/projects/banquet', { method: 'POST' });
+      if (res.ok) {
+        ['#fb7185', '#fbbf24', '#22d3ee', '#34d399'].forEach((c, idx) => {
+          const lx = (15 + idx * 16) * TILE;
+          const ly = (22 + (idx % 2) * 4) * TILE;
+          fireworks.push({ x: lx, y: ly, targetY: Math.max(60, ly - 100 - idx * 16), vy: -220 - idx * 15, vx: (idx - 1.5) * 12, color: c, exploded: false, flash: 0, sparks: [] });
+        });
+        SFX.fanfare();
+        updateHud(await res.json());
+      }
+    } catch {}
   };
 
   function updateHud(data) {
@@ -1960,11 +2425,13 @@
     document.getElementById('worldName').textContent = data.world.name;
 
     const era = data.state.era || { icon: '🌱', name: 'Asentamiento', tier: 1 };
-    document.getElementById('eraBadge').textContent = `${era.icon} Era ${era.tier} · ${era.name}`;
+    document.getElementById('eraBadge').textContent = `${era.icon} Era ${era.tier}`;
+    document.getElementById('eraBadge').title = `${era.icon} Era ${era.tier} · ${era.name}`;
     const archLbl = data.world.archetype_label && data.world.layout?.mode === 'procedural'
       ? ` · ${data.world.archetype_label}`
       : '';
     document.getElementById('biomeBadge').textContent = `${data.world.biome_label || 'Valle Esmeralda'}${archLbl}`;
+    document.getElementById('biomeBadge').title = `${data.world.biome_label || 'Valle Esmeralda'}${archLbl}`;
 
     const h = data.state.hour != null ? data.state.hour : 12;
     const skyIcon = data.state.weather === 'rain' ? '🌧️'
@@ -1975,12 +2442,20 @@
     const dbBadge = document.getElementById('dbBadge');
     dbBadge.textContent = data.state.db_mode;
     dbBadge.className = 'db-badge ' + data.state.db_mode;
+    dbBadge.title = `${data.state.db_mode.toUpperCase()} · ${data.state.total_events || 0} eventos registrados`;
     document.getElementById('evCountBadge').textContent = `${data.state.total_events || 0} ev`;
 
     const res = data.state.resources || { wood: 0, stone: 0, food: 0 };
+    const totalCoins = data.state.total_credits ?? data.npcs.reduce((acc, n) => acc + (Number(n.credits) || 0), 0);
     document.getElementById('resWood').textContent = res.wood;
     document.getElementById('resStone').textContent = res.stone;
     document.getElementById('resFood').textContent = res.food;
+    document.getElementById('resCoins').textContent = totalCoins;
+    const boostBtn = document.getElementById('btnBoostBuild');
+    if (boostBtn) boostBtn.disabled = totalCoins < 120;
+    const banquetBtn = document.getElementById('btnBanquet');
+    if (banquetBtn) banquetBtn.disabled = totalCoins < 200;
+
     const feedButton = document.querySelector('[data-cmd="feed"]');
     feedButton.disabled = res.food < 2;
     feedButton.title = feedButton.disabled ? 'Necesitas 2 de comida para una ración' : 'Dar una ración: -2 comida, -55 hambre y +12 ánimo';
@@ -1988,7 +2463,10 @@
     const nb = data.state.next_building;
     document.getElementById('nextBuildPill').textContent = nb
       ? `🏗️ ${nb.name} (${nb.wood}🪵 ${nb.stone}🪨)`
-      : '★ Aldea y mejoras completas';
+      : '★ Aldea completa';
+    document.getElementById('nextBuildPill').title = nb
+      ? `${nb.name}: requiere ${nb.wood} madera y ${nb.stone} piedra · ${nb.bonus || ''}`
+      : 'Todas las mejoras completadas';
 
     document.getElementById('btnPause').textContent = data.state.paused ? '▶' : '⏸';
     document.getElementById('btnSpeed').textContent = data.state.speed + '×';
@@ -2021,15 +2499,11 @@
 
       const trips = sel.trips_count || 0;
       const visited = (sel.visited_worlds || []).join(', ');
-      const originTxt = `Origen: ${sel.origin_world_id || data.world.world_id}` + (trips > 0 ? ` · 🌍 ${trips} viaje${trips > 1 ? 's' : ''}` : '');
+      const petTag = sel.pet ? ' · 🐾' : '';
+      const originTxt = (isForeign ? `🌍 ${sel.origin_world_id}` : '') + (trips > 0 ? `${isForeign ? ' · ' : '· '}${trips} viaje${trips > 1 ? 's' : ''}` : '') + petTag;
       document.getElementById('inspOrigin').textContent = originTxt;
-      document.getElementById('inspOrigin').title = visited ? `Mundos visitados: ${visited}` : originTxt;
+      document.getElementById('inspOrigin').title = visited ? `Origen: ${sel.origin_world_id} · Visitados: ${visited}` : `Origen: ${sel.origin_world_id || data.world.world_id}`;
       document.getElementById('inspTask').textContent = sel.task_label || sel.role;
-
-      const petLabel = sel.pet ? ` · Mascota fiel activa 🐾` : '';
-      document.getElementById('inspSubInfo').textContent = isForeign
-        ? `Embajador de ${sel.origin_world_id} (+45% XP cultural en esta aldea)${petLabel}`
-        : `Ánimo <35%: busca charlar y trabaja más despacio.${petLabel}`;
 
       const progWrap = document.getElementById('inspProgWrap');
       if (sel.working && sel.action_progress > 0) {
@@ -2038,6 +2512,16 @@
       } else {
         progWrap.style.display = 'none';
       }
+
+      const hPct = Math.round(sel.hunger);
+      const ePct = Math.round(sel.energy);
+      const mPct = Math.round(sel.mood);
+      document.getElementById('inspHungerVal').textContent = `${hPct}%`;
+      document.getElementById('inspEnergyVal').textContent = `${ePct}%`;
+      document.getElementById('inspMoodVal').textContent = `${mPct}%`;
+      document.getElementById('inspHungerBar').style.width = `${hPct}%`;
+      document.getElementById('inspEnergyBar').style.width = `${ePct}%`;
+      document.getElementById('inspMoodBar').style.width = `${mPct}%`;
 
       const sk = sel.skills || {};
       const topSk = sel.top_skill || 'tala';
@@ -2072,49 +2556,91 @@
       }));
       if (travel.peers.includes(currentDestination)) destination.value = currentDestination;
     }
-    const awayStatus = travel.away.map(item =>
-      `🌀 ${item.name} (${item.origin_world_id}): ${item.status === 'outgoing' ? 'cruzando hacia' : 'en'} ${item.destination}`
-    );
-    const strandedStatus = (travel.stranded || []).map(item =>
-      `⚠️ ${item.name}: sin conexión con ${item.origin_world_id}`
-    );
-    document.getElementById('travelStatus').textContent = [...awayStatus, ...strandedStatus].join(' | ');
+    const awayCount = (travel.away || []).length;
+    const strandedList = travel.stranded || [];
+    const awayTooltip = (travel.away || []).map(item => `${item.name} → ${item.destination}`).join(' · ');
+    const chipsHtml = [];
+    if (awayCount > 0) {
+      chipsHtml.push(`<span class="travel-mini-chip" title="${escapeHtml(awayTooltip)}">🌀 ${awayCount} de viaje</span>`);
+    }
+    strandedList.forEach(item => {
+      chipsHtml.push(`<span class="travel-mini-chip warn">⚠️ ${escapeHtml(item.name)} sin red</span>`);
+    });
+    document.getElementById('travelStatus').innerHTML = chipsHtml.join('');
 
-    // Villager Roster
-    document.getElementById('npcList').innerHTML = data.npcs.map(n => {
+    // Clean, Scannable Villager Roster Cards — reconciled IN-PLACE so clicks & Playwright locators never race SSE ticks!
+    const npcListEl = document.getElementById('npcList');
+    const rosterIds = data.npcs.map(n => n.npc_id).join('|');
+    if (npcListEl.dataset.rosterIds !== rosterIds) {
+      npcListEl.dataset.rosterIds = rosterIds;
+      npcListEl.innerHTML = data.npcs.map(n => `
+        <div class="npc-row" data-npc="${escapeHtml(n.npc_id)}">
+          <img class="npc-mini-face" src="" alt="" />
+          <div class="npc-row-main">
+            <div class="npc-row-top">
+              <span class="npc-name"></span>
+              <span class="npc-lvl-tag"></span>
+            </div>
+            <div class="npc-task-sub"></div>
+            <div class="npc-vitals-strip">
+              <div class="vital-col"><span class="vital-lbl"><span>🍖 Hambre</span><b class="v-h-txt"></b></span><div class="mini-bar"><div class="v-h-bar" style="background:#fb923c"></div></div></div>
+              <div class="vital-col"><span class="vital-lbl"><span>⚡ Energía</span><b class="v-e-txt"></b></span><div class="mini-bar"><div class="v-e-bar" style="background:#38bdf8"></div></div></div>
+              <div class="vital-col"><span class="vital-lbl"><span>😊 Ánimo</span><b class="v-m-txt"></b></span><div class="mini-bar"><div class="v-m-bar" style="background:#34d399"></div></div></div>
+            </div>
+          </div>
+        </div>`).join('');
+      npcListEl.querySelectorAll('.npc-row').forEach(row => {
+        row.onclick = () => {
+          selectedNpcId = row.dataset.npc;
+          if (snapshot) updateHud(snapshot);
+        };
+      });
+    }
+
+    const rowEls = npcListEl.querySelectorAll('.npc-row');
+    data.npcs.forEach((n, idx) => {
+      const row = rowEls[idx];
+      if (!row) return;
       const origin = n.origin_world_id || data.world.world_id;
       const isForeign = origin !== data.world.world_id;
       const badge = (n.rank_tier || 0) >= 2 ? `${n.rank_badge} ` : '';
-      return `
-      <div class="npc-row ${n.npc_id === selectedNpcId ? 'selected' : ''} ${isForeign ? 'visitor' : ''}" data-npc="${escapeHtml(n.npc_id)}">
-        <div class="npc-row-top">
-          <span class="npc-name"><i class="npc-dot" style="background:${/^#[0-9a-f]{6}$/i.test(n.color) ? n.color : '#94a3b8'}"></i>${badge}${escapeHtml(n.name)} <small style="color:${isForeign ? '#67e8f9' : '#94a3b8'}">· ${escapeHtml(origin)} · Nv.${Number(n.level) || 1}</small></span>
-          <span style="font-size:10px;color:#cbd5e1">${escapeHtml(n.task_label || n.role)}</span>
-        </div>
-        <div class="npc-mini-bars">
-          <div title="Hambre ${Math.round(n.hunger)}%"><div class="mini-bar-label"><span>Hambre</span><span>${Math.round(n.hunger)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.hunger)}%;background:#f59e0b"></div></div></div>
-          <div title="Energía ${Math.round(n.energy)}%"><div class="mini-bar-label"><span>Energía</span><span>${Math.round(n.energy)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.energy)}%;background:#38bdf8"></div></div></div>
-          <div title="Ánimo ${Math.round(n.mood)}%"><div class="mini-bar-label"><span>Ánimo</span><span>${Math.round(n.mood)}%</span></div><div class="mini-bar"><div style="width:${Math.round(n.mood)}%;background:#22c55e"></div></div></div>
-        </div>
-      </div>`;
-    }).join('');
+      const sprKey = n.sprite || DEFAULT_SPRITE_ORDER[(n.slot || 0) % DEFAULT_SPRITE_ORDER.length];
+      const faceUrl = `/static/assets/chars/${sprKey}_face.png`;
+      const hPct = Math.round(n.hunger);
+      const ePct = Math.round(n.energy);
+      const mPct = Math.round(n.mood);
 
-    document.querySelectorAll('.npc-row').forEach(row => {
-      row.onclick = () => {
-        selectedNpcId = row.dataset.npc;
-        updateHud(snapshot);
-      };
+      row.className = `npc-row${n.npc_id === selectedNpcId ? ' selected' : ''}${isForeign ? ' visitor' : ''}`;
+      row.title = `Hambre ${hPct}% · Energía ${ePct}% · Ánimo ${mPct}%`;
+      const img = row.querySelector('.npc-mini-face');
+      if (img && !img.src.endsWith(faceUrl)) img.src = faceUrl;
+      row.querySelector('.npc-name').innerHTML = `${badge}${escapeHtml(n.name)}${isForeign ? ` <small style="color:#67e8f9">· ${escapeHtml(origin)}</small>` : ''}`;
+      row.querySelector('.npc-lvl-tag').textContent = `Nv.${Number(n.level) || 1}`;
+      row.querySelector('.npc-task-sub').textContent = n.task_label || n.role;
+      row.querySelector('.v-h-txt').textContent = `${hPct}%`;
+      row.querySelector('.v-e-txt').textContent = `${ePct}%`;
+      row.querySelector('.v-m-txt').textContent = `${mPct}%`;
+      row.querySelector('.v-h-bar').style.width = `${hPct}%`;
+      row.querySelector('.v-e-bar').style.width = `${ePct}%`;
+      row.querySelector('.v-m-bar').style.width = `${mPct}%`;
     });
 
     const allB = [...(data.state.all_buildings || [])];
     if (nb && !allB.some(b => b.id === nb.id)) allB.push(nb);
-    document.getElementById('buildCountLbl').textContent = `${built.length} construidos`;
+    document.getElementById('buildCountLbl').textContent = `${built.length}`;
     document.getElementById('buildStrip').innerHTML = allB.map(b => {
       const isDone = built.includes(b.id);
       const isNext = nb && nb.id === b.id;
       const cls = isDone ? 'done' : (isNext ? 'next' : '');
       return `<div class="b-pip ${cls}" title="${escapeHtml(b.name)} (${b.wood}🪵 ${b.stone}🪨) · ${escapeHtml(b.bonus)}">${BUILD_ICONS[b.id] || BUILD_ICONS[b.base] || '🏗️'}${b.base && /_[0-9]+$/.test(b.id) ? `<small>${b.level || 2}</small>` : ''}</div>`;
     }).join('');
+
+    const awayDetailEl = document.getElementById('awayDetailList');
+    if (awayDetailEl) {
+      awayDetailEl.innerHTML = (travel.away || []).map(item =>
+        `<div class="ev-item travel_depart">🌀 <strong>${escapeHtml(item.name)}</strong> · ${item.status === 'outgoing' ? 'viajando a' : 'en'} ${escapeHtml(item.destination)}</div>`
+      ).join('');
+    }
 
     document.getElementById('eventList').innerHTML = (data.events || []).map(ev =>
       `<div class="ev-item ${escapeHtml(ev.action)}">${escapeHtml(ev.emoji)} ${escapeHtml(ev.message || ev.action)}</div>`

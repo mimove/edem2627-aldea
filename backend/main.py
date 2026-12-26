@@ -339,6 +339,7 @@ class WorldStore:
         self.crop_stage: float = 0.35
         self.total_events_Estimate: int = 0
         self.travel_transits: list[dict[str, Any]] = []
+        self.map_bonuses: list[dict[str, Any]] = []
 
         self.external_signal: dict[str, Any] | None = None
         self.paused: bool = False
@@ -982,9 +983,10 @@ class WorldStore:
     def _assign_next_task(self, n: dict[str, Any]) -> None:
         is_night = self.hour >= 21.5 or self.hour < 5.5
 
-        # Priority 1: survival needs (staggered night rest so the village stays lively at dusk & dawn!)
-        if n["hunger"] > 62 and self.resources["food"] > 0:
-            self._set_task(n, "eat", "house1", "Hambriento → a comer")
+        # Priority 1: survival needs (eat before getting exhausted; staggered night rest)
+        if n["hunger"] > 54 and self.resources["food"] > 0:
+            eat_dest = "east_village" if (n.get("node") == "east_village" and "east_bakery" in self.unlocked_buildings) else "house1"
+            self._set_task(n, "eat", eat_dest, "A reponer fuerzas 🍙")
             return
         night_sleep_thresh = 54 + (int(n.get("slot", 0)) % 4) * 7
         if n["energy"] < 26 or (is_night and n["energy"] < night_sleep_thresh):
@@ -1133,7 +1135,7 @@ class WorldStore:
         workshop_bonus = (1 if "workshop" in self.unlocked_buildings else 0) + 2 * sum(
             bool(re.fullmatch(r"workshop_[0-9]+", b)) for b in self.unlocked_buildings
         )
-        zen_factor = 0.72 if "torii" in self.unlocked_buildings else 1.0
+        zen_factor = (0.72 if "torii" in self.unlocked_buildings else 1.0) * (0.5 if self.weather == "festival" else 1.0)
 
         if act in ("chop", "mine", "farm", "fish"):
             n["mood"] = clamp(n["mood"] - WORK_MOOD_COST[act] * zen_factor)
@@ -1247,12 +1249,13 @@ class WorldStore:
             self._persist_event(n["npc_id"], "sleep", n["node"], value=bonus, message=f"{n['name']} descansó en {n['node']}")
 
         elif act == "trade":
-            gain = (
+            base_gain = (
                 random.randint(10, 20)
                 + n["skills"].get("comercio", 1) * 3
                 + (10 * sum(bool(re.fullmatch(r"market_[0-9]+", b)) for b in self.unlocked_buildings))
                 + (8 if "east_market" in self.unlocked_buildings else 0)
             )
+            gain = int(round(base_gain * (1.5 if self.weather == "festival" else 1.0)))
             n["credits"] += gain
             n["mood"] = clamp(n["mood"] + 6)
             n["reward_text"] = f"+{gain} 🪙"
@@ -1311,15 +1314,25 @@ class WorldStore:
                 if self.felled_trees[tidx] <= 0:
                     del self.felled_trees[tidx]
 
+            # Interactive clickable map discoveries (Treasure Chests, Wild Honey, Golden Fish!)
+            if self.map_bonuses:
+                for mb in self.map_bonuses:
+                    mb["ttl"] -= 1
+                self.map_bonuses = [mb for mb in self.map_bonuses if mb["ttl"] > 0]
+            if len(self.map_bonuses) < 2 and self.tick_count % 58 == 18:
+                self._spawn_map_bonus()
+
             dt_scale = TICK_SECONDS / 0.7
             for n in self.npcs.values():
                 if not (n["working"] and n["current_action"] == "sleep"):
-                    n["hunger"] = clamp(n["hunger"] + 0.48 * self.speed * dt_scale)
-                    n["energy"] = clamp(n["energy"] - 0.36 * self.speed * dt_scale)
+                    n["hunger"] = clamp(n["hunger"] + 0.36 * self.speed * dt_scale)
+                    n["energy"] = clamp(n["energy"] - 0.32 * self.speed * dt_scale)
                 else:
-                    n["energy"] = clamp(n["energy"] + 1.2 * self.speed * dt_scale)
+                    n["energy"] = clamp(n["energy"] + 1.3 * self.speed * dt_scale)
+                if self.weather == "festival":
+                    n["mood"] = clamp(n["mood"] + 0.28 * self.speed * dt_scale)
 
-                n["slow"] = (n["hunger"] > 66 or n["energy"] < 24) and n["boost_ticks"] <= 0
+                n["slow"] = (n["hunger"] > 84 or n["energy"] < 16) and n["boost_ticks"] <= 0
                 for timer_key in ("bubble_ticks", "speech_ticks", "reward_ticks", "celebrate_ticks", "boost_ticks"):
                     if n.get(timer_key, 0) > 0:
                         n[timer_key] -= 1
@@ -1544,8 +1557,132 @@ class WorldStore:
             self.felled_trees = {}
             self.crop_stage = 0.35
             self.travel_transits = []
+            self.map_bonuses = []
             self._init_npcs()
             self._persist_event("system", "reset", "aldea", value=1, message="↺ Aldea reiniciada a Día 1 (1 casa inicial)")
+            self._persist_state()
+            await self._broadcast()
+            return self.snapshot()
+
+    def _spawn_map_bonus(self) -> None:
+        kind = random.choice(["chest", "honey", "fish_school"])
+        wrects = self.layout.get("water_rects") or []
+        if kind == "fish_school" and wrects:
+            r = random.choice(wrects)
+            tx = round((r[0] + r[2]) * 0.5 + random.uniform(-0.8, 0.8), 1)
+            ty = round((r[1] + r[3]) * 0.5 + random.uniform(-0.6, 0.6), 1)
+            label = "🐟 Banco Dorado · ¡clic!"
+        else:
+            kind = "chest" if kind == "fish_school" else kind
+            groves = self.layout.get("groves") or [[16, 20]]
+            gx, gy = random.choice(groves)
+            tx = round(clamp(float(gx) + 1.2, 5.0, MAP_TW - 6.0), 1)
+            ty = round(clamp(float(gy) + 1.2, 5.0, MAP_TH - 6.0), 1)
+            label = "🎁 Cofre del Valle · ¡clic!" if kind == "chest" else "🍯 Panal Silvestre · ¡clic!"
+        self.map_bonuses.append({
+            "id": f"mb-{int(time.time() * 1000)}-{random.randint(10, 99)}",
+            "kind": kind,
+            "label": label,
+            "tx": tx,
+            "ty": ty,
+            "ttl": 230,
+        })
+
+    async def claim_map_bonus(self, bonus_id: str) -> dict[str, Any]:
+        async with self._lock:
+            target = next((b for b in self.map_bonuses if b["id"] == bonus_id), None)
+            if target is None:
+                raise HTTPException(status_code=404, detail="Hallazgo ya recogido")
+            self.map_bonuses = [b for b in self.map_bonuses if b["id"] != bonus_id]
+            kind = target["kind"]
+            if kind == "chest":
+                self.resources["wood"] += 18
+                self.resources["stone"] += 18
+                msg = "🎁 ¡Cofre del Valle abierto! (+18🪵 +18🪨)"
+            elif kind == "fish_school":
+                self.resources["food"] += 15
+                each = max(10, 60 // max(1, len(self.npcs)))
+                for n in self.npcs.values():
+                    n["credits"] += each
+                msg = f"🐟 ¡Banco Dorado capturado! (+15🌾 y +{each}🪙 por aldeano)"
+            else:
+                self.resources["food"] += 16
+                for n in self.npcs.values():
+                    n["mood"] = clamp(n["mood"] + 16)
+                    n["energy"] = clamp(n["energy"] + 15)
+                msg = "🍯 ¡Panal Silvestre recolectado! (+16🌾 +16 ánimo)"
+            for n in self.npcs.values():
+                n["celebrate_ticks"] = max(n.get("celebrate_ticks", 0), 14)
+            self.stimulus_banner = {
+                "source": "mapa",
+                "kind": kind,
+                "value": 1,
+                "message": msg,
+                "ts": time.strftime("%H:%M:%S"),
+            }
+            self.stimulus_ticks = 60
+            self._persist_event("system", "gift", "mapa", value=18, message=msg, extra={"bonus_kind": kind})
+            self._persist_state()
+            await self._broadcast()
+            return self.snapshot()
+
+    async def boost_next_project(self) -> dict[str, Any]:
+        async with self._lock:
+            cost = 120
+            total_coins = sum(int(n.get("credits", 0)) for n in self.npcs.values())
+            if total_coins < cost:
+                raise HTTPException(status_code=409, detail=f"Necesitas {cost} 🪙 entre tus aldeanos (tienes {total_coins} 🪙)")
+            remaining = cost
+            for n in sorted(self.npcs.values(), key=lambda item: -int(item.get("credits", 0))):
+                take = min(int(n.get("credits", 0)), remaining)
+                n["credits"] -= take
+                remaining -= take
+                if remaining <= 0:
+                    break
+            self.resources["wood"] += 28
+            self.resources["stone"] += 24
+            nxt = self._next_building()
+            if nxt and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
+                dest = nxt.get("base", nxt["id"])
+                dest = dest if dest in self.nodes else "hub"
+                for n in list(self.npcs.values())[:2]:
+                    self._set_task(n, "build", dest, f"Gremio: construir {nxt['name']}", target_id=nxt["id"])
+                    n["boost_ticks"] = 70
+            msg = f"⚡ Caravana del Gremio contratada (-{cost}🪙 → +28🪵 +24🪨)"
+            self.stimulus_banner = {"source": "gremio", "kind": "supply", "value": cost, "message": msg, "ts": time.strftime("%H:%M:%S")}
+            self.stimulus_ticks = 65
+            self._persist_event("system", "trade", "mercado", value=-cost, message=msg)
+            self._persist_state()
+            await self._broadcast()
+            return self.snapshot()
+
+    async def host_royal_banquet(self) -> dict[str, Any]:
+        async with self._lock:
+            cost = 200
+            total_coins = sum(int(n.get("credits", 0)) for n in self.npcs.values())
+            if total_coins < cost:
+                raise HTTPException(status_code=409, detail=f"Necesitas {cost} 🪙 para celebrar un Banquete Real")
+            remaining = cost
+            for n in sorted(self.npcs.values(), key=lambda item: -int(item.get("credits", 0))):
+                take = min(int(n.get("credits", 0)), remaining)
+                n["credits"] -= take
+                remaining -= take
+                if remaining <= 0:
+                    break
+            self.weather = "festival"
+            self.weather_ticks = 260
+            for n in self.npcs.values():
+                n["hunger"] = clamp(n["hunger"] - 65)
+                n["energy"] = clamp(n["energy"] + 35)
+                n["mood"] = clamp(n["mood"] + 30)
+                n["celebrate_ticks"] = 32
+                n["reward_text"] = "🎉 ¡Banquete +XP!"
+                n["reward_ticks"] = 26
+                self._gain_xp(n, random.choice(["chop", "mine", "farm", "fish", "trade", "build"]))
+            msg = f"🎉 ¡Gran Banquete Real y Festival! (-{cost}🪙 → aldeanos saciados, +XP y ventas ×1.5)"
+            self.stimulus_banner = {"source": "aldea", "kind": "festival", "value": cost, "message": msg, "ts": time.strftime("%H:%M:%S")}
+            self.stimulus_ticks = 80
+            self._persist_event("system", "gift", "plaza", value=-cost, message=msg)
             self._persist_state()
             await self._broadcast()
             return self.snapshot()
@@ -1715,6 +1852,8 @@ class WorldStore:
             "state": {
                 "era": era,
                 "resources": self.resources,
+                "total_credits": sum(int(n.get("credits", 0)) for n in self.npcs.values()),
+                "map_bonuses": list(self.map_bonuses),
                 "unlocked_buildings": self.unlocked_buildings,
                 "all_buildings": BUILDINGS,
                 "next_building": self._next_building(),
@@ -1907,6 +2046,21 @@ async def interact_npc(npc_id: str, body: InteractBody | None = None) -> dict[st
 @app.post("/api/stimulus")
 async def stimulus(body: StimulusBody) -> dict[str, Any]:
     return await store.apply_stimulus(body)
+
+
+@app.post("/api/bonuses/{bonus_id}/claim")
+async def claim_bonus(bonus_id: str) -> dict[str, Any]:
+    return await store.claim_map_bonus(bonus_id)
+
+
+@app.post("/api/projects/boost")
+async def boost_project() -> dict[str, Any]:
+    return await store.boost_next_project()
+
+
+@app.post("/api/projects/banquet")
+async def royal_banquet() -> dict[str, Any]:
+    return await store.host_royal_banquet()
 
 
 @app.post("/api/sim")
