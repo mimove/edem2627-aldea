@@ -313,6 +313,72 @@ class VillageBehaviorTests(unittest.TestCase):
         self.world._complete_work(hero)
         self.assertGreater(hero["credits"], before_credits)
 
+    def test_architectural_ages_and_golden_age_splendor_mechanic(self) -> None:
+        # 1. Verify Age of Empires 4-stage architectural evolution mapping across Eras 1..8
+        self.assertEqual(compute_village_era(0)["arch_age"], 1)
+        self.assertEqual(compute_village_era(10)["arch_age"], 2)
+        self.assertEqual(compute_village_era(20)["arch_age"], 3)
+        self.assertEqual(compute_village_era(52)["arch_age"], 4)
+
+        # 2. Verify Golden Age charges from splendor and boosts production x1.5 when active
+        self.assertFalse(self.world.snapshot()["state"]["golden_age"]["active"])
+        self.npc["pending_action"] = "chop"
+        w0 = self.world.resources["wood"]
+        self.world._complete_work(self.npc)
+        normal_gain = self.world.resources["wood"] - w0
+
+        self.world._add_splendor(100)
+        snap = self.world.snapshot()
+        self.assertTrue(snap["state"]["golden_age"]["active"])
+        self.assertEqual(snap["state"]["golden_age"]["count"], 1)
+
+        w1 = self.world.resources["wood"]
+        self.npc["pending_action"] = "chop"
+        self.world._complete_work(self.npc)
+        golden_gain = self.world.resources["wood"] - w1
+        self.assertGreater(golden_gain, normal_gain)
+
+    def test_epic_world_boss_relics_traits_miracle_and_achievements(self) -> None:
+        # 1. Every villager exposes a deterministic RPG personality trait
+        snap0 = self.world.snapshot()
+        for npc in snap0["npcs"]:
+            self.assertTrue(npc.get("trait_name"))
+            self.assertTrue(npc.get("trait_icon"))
+
+        # 2. Spawn & rally against an Epic World Boss, defeat it, unlock a Legendary Relic & Achievement
+        boss_snap = asyncio.run(self.world.spawn_boss_endpoint("crystal_dragon"))
+        wb = boss_snap["state"]["world_boss"]
+        self.assertIsNotNone(wb)
+        self.assertEqual(wb["kind"], "crystal_dragon")
+        hp_total = wb["hp"]
+
+        rally_snap = asyncio.run(self.world.rally_boss_endpoint())
+        self.assertEqual(len(rally_snap["state"]["world_boss"]["assigned_npcs"]), len(self.world.npcs))
+
+        hero = next(iter(self.world.npcs.values()))
+        for _ in range(hp_total):
+            if self.world.world_boss is None:
+                break
+            hero["pending_action"] = "boss"
+            self.world._complete_work(hero)
+
+        self.assertIsNone(self.world.world_boss)
+        self.assertEqual(self.world.bosses_defeated, 1)
+        self.assertEqual(len(self.world.unlocked_relics), 1)
+        post_boss = self.world.snapshot()
+        slayer = next(a for a in post_boss["state"]["achievements"] if a["id"] == "dragon_slayer")
+        self.assertTrue(slayer["unlocked"])
+
+        # 3. Cast Solar Miracle (-150 gold -> crop_stage 1.0, +energy, +splendor)
+        for n in self.world.npcs.values():
+            n["credits"] = 60
+            n["energy"] = 35
+        self.world.crop_stage = 0.25
+        mir_snap = asyncio.run(self.world.cast_solar_miracle())
+        self.assertEqual(mir_snap["state"]["crop_stage"], 1.0)
+        self.assertTrue(mir_snap["state"]["miracle_active"])
+        self.assertGreater(self.npc["energy"], 75)
+
 
 @unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL is required for PostgreSQL integration")
 class PostgreSQLContractTests(unittest.TestCase):

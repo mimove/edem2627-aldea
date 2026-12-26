@@ -81,6 +81,9 @@ ACTION_EMOJI = {
     "research": "🔮",
     "tech": "🧬",
     "quest": "⚔️",
+    "boss": "🐉",
+    "relic": "🏺",
+    "miracle": "✨",
     "explore": "🧭",
     "eat": "🍙",
     "sleep": "💤",
@@ -242,6 +245,70 @@ QUEST_TEMPLATES: list[dict[str, Any]] = [
     },
 ]
 
+RELIC_CATALOG: list[dict[str, Any]] = [
+    {"id": "crown_first_king", "icon": "👑", "name": "Corona del Primer Rey",      "bonus": "+35% carga de Esplendor hacia Edad de Oro"},
+    {"id": "valkyrie_blade",   "icon": "🗡️", "name": "Hoja Solar de Valquiria",    "bonus": "Golpes críticos ×2 contra Jefes Épicos"},
+    {"id": "alexandria_codex", "icon": "📜", "name": "Códice de Alejandría",       "bonus": "+5 🔮 Ciencia extra en cada investigación"},
+    {"id": "chalice_plenty",   "icon": "🏆", "name": "Cáliz de la Abundancia",     "bonus": "+5 🌾 extra en cada cosecha y pesca"},
+    {"id": "wind_sextant",     "icon": "🧭", "name": "Sextante de los Vientos",    "bonus": "+35% 🪙 Oro en comercio y misiones"},
+    {"id": "golem_heart",      "icon": "💎", "name": "Corazón del Coloso",         "bonus": "+4 🪵 y +4 🪨 en cada tala y cantera"},
+    {"id": "phoenix_feather",  "icon": "🪶", "name": "Pluma del Fénix Astral",     "bonus": "+25% velocidad de movimiento de héroes"},
+    {"id": "multiverse_orb",   "icon": "🔮", "name": "Orbe del Multiverso",        "bonus": "+30% XP global en todas las profesiones"},
+]
+
+EPIC_BOSS_TEMPLATES: list[dict[str, Any]] = [
+    {
+        "kind": "crystal_dragon", "icon": "🐉", "name": "Dragón de Cristal Ancestral", "poi": "crystal_cave",
+        "max_hp": 4, "skill": "canteria",
+        "desc": "Un colosal dragón de rubí y cuarzo despierta en la frontera; ¡reúne a los héroes!",
+        "rewards": {"stone": 55, "science": 60, "credits": 200},
+        "reward_summary": "🏺 Reliquia +55🪨 +60🔮 +200🪙",
+    },
+    {
+        "kind": "runic_colossus", "icon": "🗿", "name": "Coloso Golem Rúnico", "poi": "ruins",
+        "max_hp": 4, "skill": "construccion",
+        "desc": "El guardián monolítico de las Ruinas activa sus runas ancestrales",
+        "rewards": {"wood": 55, "stone": 70, "science": 48, "credits": 180},
+        "reward_summary": "🏺 Reliquia +55🪵 +70🪨 +48🔮 +180🪙",
+    },
+    {
+        "kind": "abyssal_leviathan", "icon": "🐉", "name": "Leviatán Dorado del Manantial", "poi": "forest_shrine",
+        "max_hp": 4, "skill": "pesca",
+        "desc": "La serpiente mítica de escamas doradas emerge junto al Altar del Espíritu",
+        "rewards": {"food": 75, "science": 50, "credits": 210},
+        "reward_summary": "🏺 Reliquia +75🌾 +50🔮 +210🪙",
+    },
+    {
+        "kind": "astral_phoenix", "icon": "🔥", "name": "Fénix Solar del Cenit", "poi": "ranger_camp",
+        "max_hp": 5, "skill": "ciencia",
+        "desc": "Ave legendaria de fuego estelar que desafía a toda la civilización",
+        "rewards": {"wood": 60, "stone": 60, "science": 80, "credits": 260},
+        "reward_summary": "🏺 Reliquia +60🪵 +60🪨 +80🔮 +260🪙",
+    },
+]
+
+ACHIEVEMENTS_CATALOG: list[dict[str, str]] = [
+    {"id": "master_builder",   "icon": "🏛️", "name": "Arquitecto Imperial",   "desc": "Construir 8 o más obras en la aldea"},
+    {"id": "frontier_heroes",  "icon": "⚔️", "name": "Héroes de la Frontera", "desc": "Completar 5 misiones del mundo abierto"},
+    {"id": "dragon_slayer",    "icon": "🐉", "name": "Cazador de Colosos",    "desc": "Derrotar un Jefe Épico cooperativo"},
+    {"id": "relic_keeper",     "icon": "🏺", "name": "Museo de Reliquias",    "desc": "Reunir 3 o más Reliquias Legendarias"},
+    {"id": "enlightenment",    "icon": "🧬", "name": "Ilustración Científica","desc": "Investigar las 8 Tecnologías"},
+    {"id": "golden_dynasty",   "icon": "🌟", "name": "Dinastía Dorada",       "desc": "Alcanzar una Edad de Oro Imperial"},
+    {"id": "living_legends",   "icon": "👑", "name": "Cuna de Leyendas",      "desc": "Elevar a un habitante a Nv.45+ Leyenda"},
+    {"id": "cosmic_utopia",    "icon": "☀️", "name": "Utopía Cósmica",        "desc": "Alcanzar la Era 8 · Utopía Solar Eterna"},
+]
+
+NPC_TRAITS: tuple[tuple[str, str, str], ...] = (
+    ("🔥", "Incansable", "Gasta menos energía y ánimo al trabajar"),
+    ("🍀", "Afortunado", "Encuentra monedas extra en sus tareas"),
+    ("🧠", "Erudito", "Domina códices y misiones arcanas"),
+    ("⚡", "Paso Veloz", "Recorre los senderos a gran velocidad"),
+    ("🤝", "Carismático", "Inspira alegría a toda la plaza"),
+    ("🛡️", "Valiente", "Siempre acude primero a Jefes y Misiones"),
+    ("🌟", "Bendecido", "Aprende oficios con facilidad innata"),
+    ("🔨", "Virtuoso", "Manos prodigiosas para grandes obras"),
+)
+
 ALL_SKILLS = ("tala", "canteria", "agricultura", "comercio", "construccion", "pesca", "ciencia")
 
 SKILL_FOR_ACTION = {
@@ -273,6 +340,7 @@ WORK_DURATION_TICKS = {
     "fish": 20,
     "research": 20,
     "quest": 22,
+    "boss": 16,
     "explore": 16,
     "build": 28,
     "eat": 18,
@@ -284,7 +352,7 @@ WORK_DURATION_TICKS = {
 MOOD_LOW = 35
 MEAL_FOOD_COST = 4
 RATION_FOOD_COST = 2
-WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "fish": 8, "research": 8, "quest": 6, "explore": 4, "build": 14}
+WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "fish": 8, "research": 8, "quest": 6, "boss": 4, "explore": 4, "build": 14}
 
 DEFAULT_SPRITES = ["woman", "hunter", "villager3", "noble", "villager1", "princess", "monk", "villager4"]
 
@@ -292,20 +360,32 @@ DEFAULT_SPRITES = ["woman", "hunter", "villager3", "noble", "villager1", "prince
 def compute_village_era(built_count: int, tech_count: int = 0) -> dict[str, Any]:
     score = built_count + tech_count * 2
     if score >= 95:
-        return {"tier": 8, "name": "Utopía Solar Eterna", "icon": "☀️", "score": score, "next_at": None}
-    if score >= 68:
-        return {"tier": 7, "name": "Civilización Astral", "icon": "☄️", "score": score, "next_at": 95}
-    if score >= 48:
-        return {"tier": 6, "name": "Imperio Arcano", "icon": "🔮", "score": score, "next_at": 68}
-    if score >= 35:
-        return {"tier": 5, "name": "Metrópoli Legendaria", "icon": "✨", "score": score, "next_at": 48}
-    if score >= 18:
-        return {"tier": 4, "name": "Ciudadela Dorada", "icon": "👑", "score": score, "next_at": 35}
-    if score >= 9:
-        return {"tier": 3, "name": "Villa Comarcal", "icon": "🏰", "score": score, "next_at": 18}
-    if score >= 4:
-        return {"tier": 2, "name": "Aldea Fluvial", "icon": "🏘️", "score": score, "next_at": 9}
-    return {"tier": 1, "name": "Asentamiento", "icon": "🌱", "score": score, "next_at": 4}
+        base = {"tier": 8, "name": "Utopía Solar Eterna", "icon": "☀️", "score": score, "next_at": None}
+    elif score >= 68:
+        base = {"tier": 7, "name": "Civilización Astral", "icon": "☄️", "score": score, "next_at": 95}
+    elif score >= 48:
+        base = {"tier": 6, "name": "Imperio Arcano", "icon": "🔮", "score": score, "next_at": 68}
+    elif score >= 35:
+        base = {"tier": 5, "name": "Metrópoli Legendaria", "icon": "✨", "score": score, "next_at": 48}
+    elif score >= 18:
+        base = {"tier": 4, "name": "Ciudadela Dorada", "icon": "👑", "score": score, "next_at": 35}
+    elif score >= 9:
+        base = {"tier": 3, "name": "Villa Comarcal", "icon": "🏰", "score": score, "next_at": 18}
+    elif score >= 4:
+        base = {"tier": 2, "name": "Aldea Fluvial", "icon": "🏘️", "score": score, "next_at": 9}
+    else:
+        base = {"tier": 1, "name": "Asentamiento", "icon": "🌱", "score": score, "next_at": 4}
+
+    tier = base["tier"]
+    if tier >= 6:
+        base["arch_age"], base["arch_label"] = 4, "Edad Arcana y Astral"
+    elif tier >= 4:
+        base["arch_age"], base["arch_label"] = 3, "Edad Imperial Dorada"
+    elif tier == 3:
+        base["arch_age"], base["arch_label"] = 2, "Edad de la Piedra"
+    else:
+        base["arch_age"], base["arch_label"] = 1, "Edad de la Madera"
+    return base
 
 
 def compute_npc_rank(n: dict[str, Any], fauna_bond: bool = False) -> dict[str, Any]:
@@ -331,7 +411,9 @@ def compute_npc_rank(n: dict[str, Any], fauna_bond: bool = False) -> dict[str, A
     else:
         tier, badge, prefix = 0, "🌱", "Aprendiz"
 
-    slot_idx = abs(hash(f"{n.get('origin_world_id', '')}:{n.get('origin_npc_id', n.get('npc_id', ''))}")) % len(PET_POOL)
+    id_hash = abs(hash(f"{n.get('origin_world_id', '')}:{n.get('origin_npc_id', n.get('npc_id', ''))}"))
+    slot_idx = id_hash % len(PET_POOL)
+    tr_ic, tr_nm, tr_ds = NPC_TRAITS[(id_hash // 7) % len(NPC_TRAITS)]
     has_pet = tier >= 3 or (fauna_bond and lvl >= 10)
     pet = PET_POOL[slot_idx] if has_pet else None
     return {
@@ -340,6 +422,9 @@ def compute_npc_rank(n: dict[str, Any], fauna_bond: bool = False) -> dict[str, A
         "rank_title": f"{badge} {prefix} · {spec}" if tier >= 1 else f"{badge} {prefix}",
         "top_skill": top_skill,
         "pet": pet,
+        "trait_icon": tr_ic,
+        "trait_name": tr_nm,
+        "trait_desc": tr_ds,
     }
 
 
@@ -446,6 +531,13 @@ class WorldStore:
         self.map_bonuses: list[dict[str, Any]] = []
         self.active_quests: list[dict[str, Any]] = []
         self.quests_completed: int = 0
+        self.golden_age_points: int = 0
+        self.golden_age_ticks: int = 0
+        self.golden_ages_count: int = 0
+        self.unlocked_relics: list[str] = []
+        self.world_boss: dict[str, Any] | None = None
+        self.bosses_defeated: int = 0
+        self.miracle_ticks: int = 0
 
         self.external_signal: dict[str, Any] | None = None
         self.paused: bool = False
@@ -775,7 +867,15 @@ class WorldStore:
             )
             anc = sites.get(site_key) or self.tile_nodes.get("tower") or self.tile_nodes["hub"]
             return ((float(anc[0]) + 1.5 + (slot % 2 - 0.5) * 1.1) / MAP_TW, (float(anc[1]) + 2.7) / MAP_TH, 1)
-        if act in ("quest", "explore"):
+        if act in ("quest", "explore", "boss"):
+            if act == "boss" and self.world_boss:
+                offsets = [(-1.4, 0.9, 3), (1.4, 0.9, 2), (-0.8, 1.5, 1), (0.8, 1.5, 1)]
+                ox, oy, facing = offsets[slot % 4]
+                return (
+                    clamp(float(self.world_boss["tx"]) + ox, 2.5, MAP_TW - 2.5) / MAP_TW,
+                    clamp(float(self.world_boss["ty"]) + oy, 2.5, MAP_TH - 2.5) / MAP_TH,
+                    facing,
+                )
             q = next((item for item in self.active_quests if item["id"] == n.get("pending_target")), None) if act == "quest" else None
             if q:
                 offsets = [(-1.0, 0.7, 3), (1.0, 0.7, 2), (-0.5, 1.3, 1), (0.5, 1.3, 1)]
@@ -872,6 +972,20 @@ class WorldStore:
                         q for q in sig["active_quests"]
                         if isinstance(q, dict) and {"id", "title", "tx", "ty", "steps_done", "steps_needed"} <= q.keys()
                     ][:3]
+                if isinstance(sig.get("golden_age_points"), (int, float)):
+                    self.golden_age_points = max(0, min(100, int(sig["golden_age_points"])))
+                if isinstance(sig.get("golden_age_ticks"), (int, float)):
+                    self.golden_age_ticks = max(0, int(sig["golden_age_ticks"]))
+                if isinstance(sig.get("golden_ages_count"), (int, float)):
+                    self.golden_ages_count = max(0, int(sig["golden_ages_count"]))
+                if isinstance(sig.get("unlocked_relics"), list):
+                    valid_relics = {r["id"] for r in RELIC_CATALOG}
+                    self.unlocked_relics = [r for r in sig["unlocked_relics"] if isinstance(r, str) and r in valid_relics]
+                if isinstance(sig.get("bosses_defeated"), (int, float)):
+                    self.bosses_defeated = max(0, int(sig["bosses_defeated"]))
+                if isinstance(sig.get("world_boss"), dict) and {"id", "kind", "name", "tx", "ty", "hp", "max_hp"} <= sig["world_boss"].keys():
+                    if int(sig["world_boss"]["hp"]) > 0:
+                        self.world_boss = sig["world_boss"]
                 if isinstance(sig.get("weather"), str):
                     self.weather = sig["weather"]
 
@@ -993,6 +1107,12 @@ class WorldStore:
             sig["unlocked_techs"] = self.unlocked_techs
             sig["quests_completed"] = self.quests_completed
             sig["active_quests"] = self.active_quests
+            sig["golden_age_points"] = self.golden_age_points
+            sig["golden_age_ticks"] = self.golden_age_ticks
+            sig["golden_ages_count"] = self.golden_ages_count
+            sig["unlocked_relics"] = self.unlocked_relics
+            sig["bosses_defeated"] = self.bosses_defeated
+            sig["world_boss"] = self.world_boss
             sig["hour"] = round(self.hour, 2)
             sig["weather"] = self.weather
             prev_prog = dict(sig.get("npc_progress") or {})
@@ -1090,7 +1210,11 @@ class WorldStore:
             raw_xp *= 1.45
         if "solar_ascension" in self.unlocked_techs:
             raw_xp *= 2.0
+        if "multiverse_orb" in self.unlocked_relics:
+            raw_xp *= 1.30
         if self.weather == "aurora":
+            raw_xp *= 1.5
+        if self.golden_age_ticks > 0:
             raw_xp *= 1.5
         if n.get("origin_world_id") != self.world_id:
             raw_xp *= 1.45
@@ -1114,10 +1238,97 @@ class WorldStore:
                 else f"⭐ {skill.capitalize()} Nv.{cur + 1}"
             )
             n["reward_ticks"] = 26
+            self._add_splendor(6)
             self._persist_event(
                 n["npc_id"], "level_up", skill, value=cur + 1,
                 message=f"⭐ {n['name']} subió {skill} a nivel {cur + 1} ({n['rank_title']})",
             )
+
+    def _add_splendor(self, pts: int) -> None:
+        if pts <= 0:
+            return
+        if "crown_first_king" in self.unlocked_relics:
+            pts = int(round(pts * 1.35))
+        if self.golden_age_ticks > 0:
+            self.golden_age_ticks = min(420, self.golden_age_ticks + pts * 2)
+            return
+        self.golden_age_points += pts
+        if self.golden_age_points >= 100:
+            self.golden_age_points = 0
+            self.golden_age_ticks = 320
+            self.golden_ages_count += 1
+            for villager in self.npcs.values():
+                villager["mood"] = clamp(villager["mood"] + 25)
+                villager["energy"] = clamp(villager["energy"] + 20)
+                villager["celebrate_ticks"] = max(villager.get("celebrate_ticks", 0), 32)
+            msg = f"🌟 ¡EDAD DE ORO IMPERIAL #{self.golden_ages_count}! Producción, Oro, Ciencia y XP ×1.5 en todo el valle"
+            self.stimulus_banner = {
+                "source": "imperio",
+                "kind": "golden_age",
+                "value": self.golden_ages_count,
+                "message": msg,
+                "ts": time.strftime("%H:%M:%S"),
+            }
+            self.stimulus_ticks = 95
+            self._persist_event("system", "level_up", "imperio", value=self.golden_ages_count, message=msg)
+
+    def _unlock_next_relic(self) -> dict[str, Any] | None:
+        missing = [r for r in RELIC_CATALOG if r["id"] not in self.unlocked_relics]
+        if not missing:
+            return None
+        relic = missing[0]
+        self.unlocked_relics.append(relic["id"])
+        self._persist_event(
+            "system", "relic", "museo", value=len(self.unlocked_relics),
+            message=f"🏺 ¡Reliquia Legendaria descubierta: {relic['icon']} {relic['name']}! ({relic['bonus']})",
+            extra={"relic_id": relic["id"]},
+        )
+        return relic
+
+    def _spawn_epic_boss(self, force_kind: str | None = None) -> dict[str, Any]:
+        if self.world_boss is not None and int(self.world_boss.get("hp", 0)) > 0:
+            return self.world_boss
+        tpl = next((b for b in EPIC_BOSS_TEMPLATES if b["kind"] == force_kind), None) or random.choice(EPIC_BOSS_TEMPLATES)
+        sites = self.layout.get("sites") or {}
+        anchor = sites.get(tpl["poi"])
+        if isinstance(anchor, list) and len(anchor) == 2:
+            btx = round(clamp(float(anchor[0]) + 1.5, 5.0, MAP_TW - 5.5), 1)
+            bty = round(clamp(float(anchor[1]) + 2.0, 4.5, MAP_TH - 4.5), 1)
+        else:
+            btx, bty = 60.0, 32.0
+        era_tier = compute_village_era(len(self.unlocked_buildings), len(self.unlocked_techs))["tier"]
+        max_hp = int(tpl["max_hp"]) + (1 if era_tier >= 5 else 0)
+        self.world_boss = {
+            "id": f"boss-{int(time.time() * 1000)}-{random.randint(10, 99)}",
+            "kind": tpl["kind"],
+            "icon": tpl["icon"],
+            "name": tpl["name"],
+            "desc": tpl["desc"],
+            "poi": tpl["poi"],
+            "skill": tpl["skill"],
+            "tx": btx,
+            "ty": bty,
+            "hp": max_hp,
+            "max_hp": max_hp,
+            "rewards": dict(tpl["rewards"]),
+            "reward_summary": tpl["reward_summary"],
+            "ttl": 640,
+        }
+        return self.world_boss
+
+    def _compute_achievements(self, era_tier: int) -> list[dict[str, Any]]:
+        max_lvl = max((int(n.get("level", 1)) for n in self.npcs.values()), default=1)
+        checks = {
+            "master_builder": len(self.unlocked_buildings) >= 8,
+            "frontier_heroes": self.quests_completed >= 5,
+            "dragon_slayer": self.bosses_defeated >= 1,
+            "relic_keeper": len(self.unlocked_relics) >= 3,
+            "enlightenment": len(self.unlocked_techs) >= len(TECH_TREE),
+            "golden_dynasty": self.golden_ages_count >= 1,
+            "living_legends": max_lvl >= 45,
+            "cosmic_utopia": era_tier >= 8,
+        }
+        return [{**a, "unlocked": bool(checks.get(a["id"]))} for a in ACHIEVEMENTS_CATALOG]
 
     def _segment_clear_of_water(self, x0: float, y0: float, x1: float, y1: float) -> bool:
         wrects = self.layout.get("water_rects") or []
@@ -1243,6 +1454,17 @@ class WorldStore:
             self._set_task(n, "chat", dest, "Desanimado → a charlar 💬")
             return
 
+        # Priority 1B: EPIC WORLD BOSS ENCOUNTER — brave & healthy heroes rally to defend the realm!
+        if self.world_boss and int(self.world_boss.get("hp", 0)) > 0 and n["energy"] >= 36 and n["hunger"] <= 56:
+            brave = n.get("trait_name") == "Valiente" or random.random() < 0.62
+            if brave:
+                self._set_open_world_task(
+                    n, "boss", float(self.world_boss["tx"]), float(self.world_boss["ty"]),
+                    f"⚔️ ¡{self.world_boss['icon']} {self.world_boss['name']}!",
+                    target_id=self.world_boss["id"],
+                )
+                return
+
         # Priority 2: cooperative Age of Empires construction when resources ready!
         nxt = self._next_building()
         if nxt and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
@@ -1350,6 +1572,14 @@ class WorldStore:
                 n["current_action"] = "idle"
                 n["wait_ticks"] = 4
                 return
+        if act == "boss":
+            if not self.world_boss or int(self.world_boss.get("hp", 0)) <= 0:
+                n["pending_action"] = None
+                n["pending_target"] = None
+                n["free_target"] = None
+                n["current_action"] = "idle"
+                n["wait_ticks"] = 2
+                return
         if act == "quest":
             q_live = next((item for item in self.active_quests if item["id"] == n.get("pending_target")), None)
             if not q_live:
@@ -1381,6 +1611,7 @@ class WorldStore:
             "fish": "Pescando en la laguna…",
             "research": "Investigando códices y estrellas…",
             "quest": f"Resolviendo misión {(next((q['title'] for q in self.active_quests if q['id'] == n.get('pending_target')), 'en tierras salvajes'))}…",
+            "boss": f"⚔️ ¡Combatiendo a {(self.world_boss or {}).get('name', 'Coloso')}!",
             "explore": "Explorando rincón salvaje…",
             "build": f"Construyendo {(self._next_building() or {}).get('name', 'obra')}…",
             "eat": "Comiendo junto al horno…",
@@ -1414,6 +1645,14 @@ class WorldStore:
                 "¡Qué lugar tan increíble!",
             ])
             n["speech_ticks"] = dur + 4
+        elif act == "boss":
+            n["speech"] = random.choice([
+                "¡Por la gloria de nuestra aldea!",
+                "¡Ataque conjunto, héroes!",
+                "¡No retrocederemos!",
+                "¡Fuego arcano, ahora!",
+            ])
+            n["speech_ticks"] = dur + 4
 
     def _complete_work(self, n: dict[str, Any]) -> None:
         act = n["pending_action"] or n["current_action"]
@@ -1429,19 +1668,20 @@ class WorldStore:
             bool(re.fullmatch(r"workshop_[0-9]+", b)) for b in self.unlocked_buildings
         )
         citadel_bonus = 4 if "citadel" in self.unlocked_buildings else 0
-        metal_bonus = 3 if "runic_metallurgy" in self.unlocked_techs else 0
-        irr_bonus = 3 if "precision_irrigation" in self.unlocked_techs else 0
+        metal_bonus = (3 if "runic_metallurgy" in self.unlocked_techs else 0) + (4 if "golem_heart" in self.unlocked_relics else 0)
+        irr_bonus = (3 if "precision_irrigation" in self.unlocked_techs else 0) + (5 if "chalice_plenty" in self.unlocked_relics else 0)
         energy_mult = 0.75 if "fauna_bond" in self.unlocked_techs else 1.0
-        silk_mult = 1.4 if "silk_guilds" in self.unlocked_techs else 1.0
-        zen_factor = (0.72 if "torii" in self.unlocked_buildings else 1.0) * (0.5 if self.weather in ("festival", "aurora") else 1.0)
+        silk_mult = (1.4 if "silk_guilds" in self.unlocked_techs else 1.0) * (1.35 if "wind_sextant" in self.unlocked_relics else 1.0)
+        gold_age_mult = 1.5 if self.golden_age_ticks > 0 else 1.0
+        zen_factor = (0.72 if "torii" in self.unlocked_buildings else 1.0) * (0.5 if self.weather in ("festival", "aurora") or self.golden_age_ticks > 0 else 1.0)
 
-        if act in ("chop", "mine", "farm", "fish", "research", "quest", "explore"):
+        if act in ("chop", "mine", "farm", "fish", "research", "quest", "boss", "explore"):
             n["mood"] = clamp(n["mood"] - WORK_MOOD_COST[act] * zen_factor)
 
         if act == "chop":
-            gain = 2 + n["skills"].get("tala", 1) + workshop_bonus + citadel_bonus + metal_bonus + (
+            gain = int(round((2 + n["skills"].get("tala", 1) + workshop_bonus + citadel_bonus + metal_bonus + (
                 2 * sum(bool(re.fullmatch(r"east_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings)
-            )
+            )) * gold_age_mult))
             self.resources["wood"] += gain
             n["energy"] = clamp(n["energy"] - 7 * energy_mult)
             n["task_label"] = f"Taló +{gain} madera"
@@ -1452,7 +1692,7 @@ class WorldStore:
             self._persist_event(n["npc_id"], "chop", "bosque", value=gain, message=f"{n['name']} taló +{gain} madera")
 
         elif act == "mine":
-            gain = 2 + n["skills"].get("canteria", 1) + workshop_bonus + citadel_bonus + metal_bonus + (2 if "south_workshop" in self.unlocked_buildings else 0)
+            gain = int(round((2 + n["skills"].get("canteria", 1) + workshop_bonus + citadel_bonus + metal_bonus + (2 if "south_workshop" in self.unlocked_buildings else 0)) * gold_age_mult))
             self.resources["stone"] += gain
             n["energy"] = clamp(n["energy"] - 8 * energy_mult)
             n["task_label"] = f"Picó +{gain} piedra"
@@ -1468,14 +1708,14 @@ class WorldStore:
         elif act == "farm":
             mult = 2 if "windmill" in self.unlocked_buildings else 1
             rain_bonus = 2 if self.weather == "rain" else 0
-            gain = (
+            gain = int(round((
                 (2 + n["skills"].get("agricultura", 1)) * mult
                 + rain_bonus + citadel_bonus + irr_bonus
                 + (3 * sum(bool(re.fullmatch(r"farm_[0-9]+", b)) for b in self.unlocked_buildings))
                 + (2 * sum(bool(re.fullmatch(r"south_village(?:_[0-9]+)?", b)) for b in self.unlocked_buildings))
                 + (2 if "east_bakery" in self.unlocked_buildings else 0)
                 + (3 if "south_farm" in self.unlocked_buildings else 0)
-            )
+            ) * gold_age_mult))
             self.resources["food"] += gain
             self.crop_stage = 0.22
             n["energy"] = clamp(n["energy"] - 5 * energy_mult)
@@ -1486,8 +1726,8 @@ class WorldStore:
             self._persist_event(n["npc_id"], "farm", "huerto", value=gain, message=f"{n['name']} cosechó +{gain} comida")
 
         elif act == "fish":
-            fish_food = 3 + n["skills"].get("pesca", 1) + (2 if self.weather == "rain" else 0)
-            fish_gold = int(round((5 + n["skills"].get("pesca", 1) * 2) * silk_mult))
+            fish_food = int(round((3 + n["skills"].get("pesca", 1) + (2 if self.weather == "rain" else 0)) * gold_age_mult))
+            fish_gold = int(round((5 + n["skills"].get("pesca", 1) * 2) * silk_mult * gold_age_mult))
             self.resources["food"] += fish_food
             n["credits"] += fish_gold
             n["mood"] = clamp(n["mood"] + 10)
@@ -1510,8 +1750,9 @@ class WorldStore:
                 + acad_lvls * 3
                 + (4 if "observatory" in self.unlocked_buildings else 0)
                 + (5 if "astral_spire" in self.unlocked_buildings else 0)
+                + (5 if "alexandria_codex" in self.unlocked_relics else 0)
             )
-            sci_gain = base_sci * (2 if self.weather == "aurora" else 1)
+            sci_gain = int(round(base_sci * (2 if self.weather == "aurora" else 1) * gold_age_mult))
             self.resources["science"] = self.resources.get("science", 0) + sci_gain
             n["mood"] = clamp(n["mood"] + 8)
             n["energy"] = clamp(n["energy"] - 4 * energy_mult)
@@ -1544,6 +1785,7 @@ class WorldStore:
                 n["reward_ticks"] = 28
                 n["task_label"] = f"Construyó {nxt['name']}"
                 self._gain_xp(n, "build")
+                self._add_splendor(18)
                 self._persist_event(
                     n["npc_id"], "build", nxt["id"], value=len(self.unlocked_buildings),
                     message=f"🏗️ ¡{n['name']} inauguró {nxt['name']}! (+{sci_b}🔮)",
@@ -1580,7 +1822,7 @@ class WorldStore:
                 + (8 if "east_market" in self.unlocked_buildings else 0)
                 + (12 if "airship_dock" in self.unlocked_buildings else 0)
             )
-            gain = int(round(base_gain * silk_mult * (1.5 if self.weather == "festival" else 1.0)))
+            gain = int(round(base_gain * silk_mult * gold_age_mult * (1.5 if self.weather == "festival" else 1.0)))
             n["credits"] += gain
             n["mood"] = clamp(n["mood"] + 6)
             n["reward_text"] = f"+{gain} 🪙"
@@ -1644,9 +1886,11 @@ class WorldStore:
                         villager["mood"] = clamp(villager["mood"] + mood_boost)
                         villager["celebrate_ticks"] = max(villager.get("celebrate_ticks", 0), 22)
                     self._gain_xp(n, q_skill_act)
+                    self._add_splendor(32 if q.get("elite") else 22)
+                    relic_won = self._unlock_next_relic() if q.get("elite") else None
                     n["speech"] = f"¡Misión {q['title']} completada!"
                     n["speech_ticks"] = 30
-                    n["reward_text"] = f"⚔️ {q['reward_summary']}"
+                    n["reward_text"] = f"🏺 {relic_won['name']}" if relic_won else f"⚔️ {q['reward_summary']}"
                     n["reward_ticks"] = 28
                     n["task_label"] = f"Completó {q['title']}!"
                     msg = f"⚔️ ¡{n['name']} completó la misión «{q['icon']} {q['title']}»! ({q['reward_summary']})"
@@ -1662,6 +1906,54 @@ class WorldStore:
                     if n["energy"] >= 28 and n["hunger"] <= 68:
                         n["pending_action"] = "quest"
                         n["pending_target"] = q["id"]
+
+        elif act == "boss":
+            wb = self.world_boss
+            n["energy"] = clamp(n["energy"] - 5 * energy_mult)
+            b_skill_act = next((a for a, sk in SKILL_FOR_ACTION.items() if sk == (wb or {}).get("skill")), "mine")
+            self._gain_xp(n, b_skill_act)
+            if wb and int(wb.get("hp", 0)) > 0:
+                dmg = 2 if ("valkyrie_blade" in self.unlocked_relics or int(n.get("rank_tier", 0)) >= 5) else 1
+                wb["hp"] = max(0, int(wb["hp"]) - dmg)
+                if wb["hp"] <= 0:
+                    self.world_boss = None
+                    self.bosses_defeated += 1
+                    rw = wb.get("rewards") or {}
+                    for rk in ("wood", "stone", "food", "science"):
+                        if rk in rw:
+                            self.resources[rk] = self.resources.get(rk, 0) + int(rw[rk])
+                    total_c = int(rw.get("credits", 180))
+                    share = max(20, total_c // max(1, len(self.npcs)))
+                    for villager in self.npcs.values():
+                        villager["credits"] += share
+                        villager["mood"] = clamp(villager["mood"] + 28)
+                        villager["celebrate_ticks"] = max(villager.get("celebrate_ticks", 0), 36)
+                        if villager.get("pending_action") == "boss":
+                            villager["pending_action"] = None
+                            villager["pending_target"] = None
+                    relic = self._unlock_next_relic()
+                    if relic is None:
+                        self.resources["science"] = self.resources.get("science", 0) + 35
+                    self._gain_xp(n, b_skill_act)
+                    self._add_splendor(46)
+                    relic_tag = f" + 🏺 {relic['name']}" if relic else " +35🔮"
+                    n["speech"] = f"¡{wb['name']} derrotado!"
+                    n["speech_ticks"] = 34
+                    n["reward_text"] = f"🏆 ¡VICTORIA!{relic_tag}"
+                    n["reward_ticks"] = 32
+                    n["task_label"] = f"Derrotó a {wb['name']}!"
+                    msg = f"🐉 ¡VICTORIA ÉPICA! {n['name']} y la aldea derrotaron a «{wb['icon']} {wb['name']}»{relic_tag}"
+                    self.stimulus_banner = {"source": "epico", "kind": "boss_victory", "value": self.bosses_defeated, "message": msg, "ts": time.strftime("%H:%M:%S")}
+                    self.stimulus_ticks = 95
+                    self._persist_event(n["npc_id"], "boss", wb.get("poi", "frontera"), value=self.bosses_defeated, message=msg)
+                    self._persist_state()
+                else:
+                    n["reward_text"] = f"⚔️ CRÍTICO -{dmg}♥ ({wb['hp']}/{wb['max_hp']})" if dmg > 1 else f"⚔️ -{dmg}♥ ({wb['hp']}/{wb['max_hp']})"
+                    n["reward_ticks"] = 20
+                    n["task_label"] = f"Golpeó a {wb['name']} ({wb['hp']}/{wb['max_hp']} ♥)"
+                    if n["energy"] >= 24 and n["hunger"] <= 72:
+                        n["pending_action"] = "boss"
+                        n["pending_target"] = wb["id"]
 
         n["wait_ticks"] = 2
 
@@ -1690,6 +1982,10 @@ class WorldStore:
                 self.weather_ticks -= 1
                 if self.weather_ticks == 0:
                     self.weather = "sunny"
+            if self.golden_age_ticks > 0:
+                self.golden_age_ticks -= 1
+            if self.miracle_ticks > 0:
+                self.miracle_ticks -= 1
             if self.stimulus_ticks > 0:
                 self.stimulus_ticks -= 1
                 if self.stimulus_ticks == 0:
@@ -1732,8 +2028,25 @@ class WorldStore:
             if len(self.active_quests) < 2 and (self.tick_count == 4 or self.tick_count % 42 == 12):
                 self._spawn_world_quest()
 
+            # Dynamic Cooperative World Boss Encounters on the Frontier!
+            if self.world_boss is not None:
+                engaged_boss = any(n.get("pending_action") == "boss" or n.get("current_action") == "boss" for n in self.npcs.values())
+                if not engaged_boss:
+                    self.world_boss["ttl"] = int(self.world_boss.get("ttl", 600)) - 1
+                    if self.world_boss["ttl"] <= 0:
+                        self.world_boss = None
+            elif self.tick_count >= 55 and self.tick_count % 175 == 55:
+                wb = self._spawn_epic_boss()
+                msg = f"🐉 ¡EVENTO ÉPICO EN LA FRONTERA! «{wb['icon']} {wb['name']}» ha aparecido ({wb['reward_summary']})"
+                self.stimulus_banner = {"source": "frontera", "kind": "boss", "value": wb["max_hp"], "message": msg, "ts": time.strftime("%H:%M:%S")}
+                self.stimulus_ticks = 85
+
             dt_scale = TICK_SECONDS / 0.7
-            walk_tech_mult = (1.30 if "imperial_airships" in self.unlocked_techs else 1.0) * (1.20 if "airship_dock" in self.unlocked_buildings else 1.0)
+            walk_tech_mult = (
+                (1.30 if "imperial_airships" in self.unlocked_techs else 1.0)
+                * (1.20 if "airship_dock" in self.unlocked_buildings else 1.0)
+                * (1.25 if "phoenix_feather" in self.unlocked_relics else 1.0)
+            )
             drain_mult = 0.75 if "fauna_bond" in self.unlocked_techs else 1.0
             for n in self.npcs.values():
                 if not (n["working"] and n["current_action"] == "sleep"):
@@ -1965,6 +2278,17 @@ class WorldStore:
                 if len(self.map_bonuses) < 3:
                     self._spawn_map_bonus(force_kind="meteorite")
                 msg = msg or "☄️ ¡Aurora Astral y Lluvia de Estrellas! (+8🔮 Ciencia, XP ×1.5, Ciencia ×2)"
+            elif kind in ("golden_age", "edad_oro"):
+                self.golden_age_points = 0
+                self.golden_age_ticks = 320
+                self.golden_ages_count += 1
+                for n in self.npcs.values():
+                    n["mood"] = clamp(n["mood"] + 25)
+                    n["celebrate_ticks"] = 30
+                msg = msg or f"🌟 ¡Edad de Oro Imperial #{self.golden_ages_count}! Producción, Oro, Ciencia y XP ×1.5"
+            elif kind in ("boss", "dragon", "jefe", "coloso"):
+                wb = self._spawn_epic_boss()
+                msg = msg or f"🐉 ¡{wb['icon']} {wb['name']} ha despertado en la frontera! ({wb['reward_summary']})"
             elif kind in ("supply", "drop", "chest", "suministros"):
                 self.resources["wood"] += 12
                 self.resources["stone"] += 12
@@ -2026,6 +2350,13 @@ class WorldStore:
             self.map_bonuses = []
             self.active_quests = []
             self.quests_completed = 0
+            self.golden_age_points = 0
+            self.golden_age_ticks = 0
+            self.golden_ages_count = 0
+            self.unlocked_relics = []
+            self.world_boss = None
+            self.bosses_defeated = 0
+            self.miracle_ticks = 0
             self._init_npcs()
             self._persist_event("system", "reset", "aldea", value=1, message="↺ Aldea reiniciada a Día 1 (1 casa inicial)")
             self._persist_state()
@@ -2192,6 +2523,7 @@ class WorldStore:
             if tech_id in ("dimensional_resonance", "solar_ascension"):
                 self.weather = "aurora"
                 self.weather_ticks = max(self.weather_ticks, 240)
+            self._add_splendor(26)
             msg = f"🧬 ¡Avance civilizatorio: {tech['icon']} {tech['name']}! ({tech['bonus']})"
             self.stimulus_banner = {"source": "academia", "kind": "tech", "value": tech["cost"], "message": msg, "ts": time.strftime("%H:%M:%S")}
             self.stimulus_ticks = 85
@@ -2235,6 +2567,78 @@ class WorldStore:
             if npc["pending_action"] and not npc["path"] and not npc.get("free_target"):
                 self._begin_work(npc)
             self._persist_event(npc["npc_id"], "quest", q["poi"], value=1, message=f"⚔️ {npc['name']} partió hacia «{q['icon']} {q['title']}»")
+            await self._broadcast()
+            return self.snapshot()
+
+    async def spawn_boss_endpoint(self, kind: str | None = None) -> dict[str, Any]:
+        async with self._lock:
+            wb = self._spawn_epic_boss(force_kind=kind)
+            msg = f"🐉 ¡EVENTO ÉPICO! «{wb['icon']} {wb['name']}» desafía a la aldea ({wb['reward_summary']})"
+            self.stimulus_banner = {"source": "frontera", "kind": "boss", "value": wb["hp"], "message": msg, "ts": time.strftime("%H:%M:%S")}
+            self.stimulus_ticks = 85
+            self._persist_event("system", "boss", wb["poi"], value=wb["hp"], message=msg)
+            self._persist_state()
+            await self._broadcast()
+            return self.snapshot()
+
+    async def rally_boss_endpoint(self) -> dict[str, Any]:
+        async with self._lock:
+            if not self.world_boss or int(self.world_boss.get("hp", 0)) <= 0:
+                self._spawn_epic_boss()
+            wb = self.world_boss
+            assert wb is not None
+            rallied = []
+            for npc in self.npcs.values():
+                self._set_open_world_task(
+                    npc, "boss", float(wb["tx"]), float(wb["ty"]),
+                    f"⚔️ ¡{wb['icon']} {wb['name']}!",
+                    target_id=wb["id"],
+                )
+                npc["boost_ticks"] = max(int(npc.get("boost_ticks", 0)), 75)
+                npc["energy"] = clamp(float(npc.get("energy", 60)) + 25)
+                npc["speech"] = f"¡A por {wb['name']}!"
+                npc["speech_ticks"] = 28
+                if npc["pending_action"] and not npc["path"] and not npc.get("free_target"):
+                    self._begin_work(npc)
+                rallied.append(npc["name"].split()[0])
+            msg = f"📯 ¡CONVOCATORIA HEROICA! {', '.join(rallied)} cargan juntos contra «{wb['icon']} {wb['name']}»"
+            self.stimulus_banner = {"source": "aldea", "kind": "boss", "value": len(rallied), "message": msg, "ts": time.strftime("%H:%M:%S")}
+            self.stimulus_ticks = 80
+            self._persist_event("system", "boss", wb["poi"], value=len(rallied), message=msg)
+            await self._broadcast()
+            return self.snapshot()
+
+    async def cast_solar_miracle(self) -> dict[str, Any]:
+        async with self._lock:
+            cost = 150
+            total_coins = sum(int(n.get("credits", 0)) for n in self.npcs.values())
+            if total_coins < cost:
+                raise HTTPException(status_code=409, detail=f"Necesitas {cost} 🪙 para invocar un Milagro Solar")
+            remaining = cost
+            for n in sorted(self.npcs.values(), key=lambda item: -int(item.get("credits", 0))):
+                take = min(int(n.get("credits", 0)), remaining)
+                n["credits"] -= take
+                remaining -= take
+                if remaining <= 0:
+                    break
+            self.miracle_ticks = 48
+            self.crop_stage = 1.0
+            for n in self.npcs.values():
+                n["energy"] = clamp(n["energy"] + 50)
+                n["mood"] = clamp(n["mood"] + 35)
+                n["hunger"] = clamp(n["hunger"] - 30)
+                n["boost_ticks"] = max(int(n.get("boost_ticks", 0)), 60)
+                n["celebrate_ticks"] = 28
+                n["reward_text"] = "✨ ¡Bendición Solar!"
+                n["reward_ticks"] = 24
+            if len(self.map_bonuses) < 3:
+                self._spawn_map_bonus(force_kind="meteorite" if "observatory" in self.unlocked_buildings else "chest")
+            self._add_splendor(28)
+            msg = f"✨ ¡MILAGRO SOLAR INVOCADO! (-{cost}🪙 → energía, cosecha instantánea, hallazgo en el mapa y +28 Esplendor)"
+            self.stimulus_banner = {"source": "cielo", "kind": "miracle", "value": cost, "message": msg, "ts": time.strftime("%H:%M:%S")}
+            self.stimulus_ticks = 85
+            self._persist_event("system", "miracle", "plaza", value=-cost, message=msg)
+            self._persist_state()
             await self._broadcast()
             return self.snapshot()
 
@@ -2401,6 +2805,15 @@ class WorldStore:
                 or (n.get("current_action") == "quest" and abs(n["x"] * MAP_TW - q["tx"]) < 2.6 and abs(n["y"] * MAP_TH - q["ty"]) < 2.6)
             ]
             quests_out.append({**q, "assigned_npcs": heroes})
+        boss_out = None
+        if self.world_boss and int(self.world_boss.get("hp", 0)) > 0:
+            wb = self.world_boss
+            b_heroes = [
+                n["name"].split()[0]
+                for n in self.npcs.values()
+                if n.get("pending_action") == "boss" or n.get("current_action") == "boss"
+            ]
+            boss_out = {**wb, "assigned_npcs": b_heroes}
         return {
             "world": {
                 "world_id": self.world_id,
@@ -2418,11 +2831,23 @@ class WorldStore:
             },
             "state": {
                 "era": era,
+                "golden_age": {
+                    "active": self.golden_age_ticks > 0,
+                    "ticks_left": self.golden_age_ticks,
+                    "points": self.golden_age_points,
+                    "count": self.golden_ages_count,
+                },
                 "resources": self.resources,
                 "total_credits": sum(int(n.get("credits", 0)) for n in self.npcs.values()),
                 "map_bonuses": list(self.map_bonuses),
                 "active_quests": quests_out,
                 "quests_completed": self.quests_completed,
+                "world_boss": boss_out,
+                "bosses_defeated": self.bosses_defeated,
+                "unlocked_relics": self.unlocked_relics,
+                "relic_catalog": RELIC_CATALOG,
+                "achievements": self._compute_achievements(era["tier"]),
+                "miracle_active": self.miracle_ticks > 0,
                 "unlocked_buildings": self.unlocked_buildings,
                 "unlocked_techs": self.unlocked_techs,
                 "tech_tree": TECH_TREE,
@@ -2647,6 +3072,21 @@ async def spawn_quest() -> dict[str, Any]:
 @app.post("/api/quests/{quest_id}/assign")
 async def assign_quest(quest_id: str, body: QuestAssignBody | None = None) -> dict[str, Any]:
     return await store.assign_quest_endpoint(quest_id, body)
+
+
+@app.post("/api/boss/spawn")
+async def spawn_boss() -> dict[str, Any]:
+    return await store.spawn_boss_endpoint()
+
+
+@app.post("/api/boss/rally")
+async def rally_boss() -> dict[str, Any]:
+    return await store.rally_boss_endpoint()
+
+
+@app.post("/api/miracle")
+async def solar_miracle() -> dict[str, Any]:
+    return await store.cast_solar_miracle()
 
 
 @app.post("/api/sim")
