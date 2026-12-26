@@ -272,6 +272,47 @@ class VillageBehaviorTests(unittest.TestCase):
         self.assertIn("fauna_bond", tech_snap["state"]["unlocked_techs"])
         self.assertEqual(tech_snap["state"]["resources"]["science"], 5)
 
+    def test_open_world_quests_frontier_pois_and_offroad_exploration(self) -> None:
+        # 1. Verify all 4 wilderness frontier POIs sit on dry land outside water_rects
+        sites = self.world.layout["sites"]
+        wrects = self.world.layout["water_rects"]
+        for poi in ("ruins", "crystal_cave", "ranger_camp", "forest_shrine"):
+            self.assertIn(poi, sites)
+            sx, sy = sites[poi]
+            for x0, y0, x1, y1 in wrects:
+                self.assertFalse(x0 <= sx <= x1 and y0 <= sy <= y1, f"{poi} overlapped water")
+
+        # 2. Spawn an open-world quest, assign an NPC, and complete all quest stages
+        spawn_snap = asyncio.run(self.world.spawn_quest_endpoint())
+        self.assertEqual(len(spawn_snap["state"]["active_quests"]), 1)
+        quest = self.world.active_quests[0]
+        qid = quest["id"]
+        steps_needed = quest["steps_needed"]
+
+        assign_snap = asyncio.run(self.world.assign_quest_endpoint(qid))
+        assigned_q = next(q for q in assign_snap["state"]["active_quests"] if q["id"] == qid)
+        self.assertGreaterEqual(len(assigned_q["assigned_npcs"]), 1)
+
+        hero = next(n for n in self.world.npcs.values() if n.get("pending_target") == qid)
+        self.assertIsNotNone(hero["free_target"])
+
+        before_done = self.world.quests_completed
+        for _ in range(steps_needed):
+            hero["pending_action"] = "quest"
+            hero["pending_target"] = qid
+            self.world._complete_work(hero)
+
+        self.assertEqual(self.world.quests_completed, before_done + 1)
+        self.assertFalse(any(q["id"] == qid for q in self.world.active_quests))
+
+        # 3. Free off-road wilderness exploration to a dry frontier tile
+        rx, ry = sites["ruins"]
+        before_credits = hero["credits"]
+        asyncio.run(self.world.interact_npc(hero["npc_id"], InteractBody(command="explore", tx=rx, ty=ry)))
+        self.assertEqual(hero["pending_action"], "explore")
+        self.world._complete_work(hero)
+        self.assertGreater(hero["credits"], before_credits)
+
 
 @unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL is required for PostgreSQL integration")
 class PostgreSQLContractTests(unittest.TestCase):

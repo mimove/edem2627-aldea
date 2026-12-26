@@ -80,6 +80,8 @@ ACTION_EMOJI = {
     "fish": "🎣",
     "research": "🔮",
     "tech": "🧬",
+    "quest": "⚔️",
+    "explore": "🧭",
     "eat": "🍙",
     "sleep": "💤",
     "trade": "🪙",
@@ -181,6 +183,65 @@ TECH_TREE: list[dict[str, Any]] = [
     {"id": "solar_ascension",       "tier": 4, "icon": "☀️", "name": "Ascensión Solar",           "cost": 180, "bonus": "Edad de Oro: polvo estelar, +100% XP y +6🔮 cada amanecer"},
 ]
 
+QUEST_TEMPLATES: list[dict[str, Any]] = [
+    {
+        "id": "ruins_cipher", "icon": "🗿", "title": "Códice de las Ruinas", "poi": "ruins",
+        "skill": "ciencia", "steps": 2, "elite": False,
+        "desc": "Descifrar glifos ancestrales grabados en el monolito salvaje",
+        "rewards": {"science": 28, "credits": 50},
+        "reward_summary": "+28🔮 +50🪙",
+    },
+    {
+        "id": "crystal_expedition", "icon": "💎", "title": "Expedición a la Gruta", "poi": "crystal_cave",
+        "skill": "canteria", "steps": 2, "elite": False,
+        "desc": "Extraer geodas luminosas en los riscos de cristal",
+        "rewards": {"stone": 32, "science": 20},
+        "reward_summary": "+32🪨 +20🔮",
+    },
+    {
+        "id": "ranger_patrol", "icon": "⛺", "title": "Patrulla de la Frontera", "poi": "ranger_camp",
+        "skill": "tala", "steps": 1, "elite": False,
+        "desc": "Asegurar los senderos exteriores y recuperar suministros",
+        "rewards": {"wood": 30, "food": 22, "credits": 40},
+        "reward_summary": "+30🪵 +22🌾 +40🪙",
+    },
+    {
+        "id": "spirit_offering", "icon": "🐸", "title": "Altar del Espíritu Verde", "poi": "forest_shrine",
+        "skill": "agricultura", "steps": 1, "elite": False,
+        "desc": "Restaurar el santuario del bosque para bendecir el valle",
+        "rewards": {"food": 28, "science": 16, "mood": 25},
+        "reward_summary": "+28🌾 +16🔮 +25😊",
+    },
+    {
+        "id": "lost_caravan", "icon": "🐪", "title": "Escolta de Caravana", "poi": "ranger_camp",
+        "skill": "comercio", "steps": 2, "elite": False,
+        "desc": "Guiar un carromato mercante cargado de mercancías",
+        "rewards": {"credits": 92, "wood": 20, "stone": 20},
+        "reward_summary": "+92🪙 +20🪵 +20🪨",
+    },
+    {
+        "id": "astral_rift", "icon": "🌀", "title": "Anomalía Dimensional", "poi": "ruins",
+        "skill": "ciencia", "steps": 2, "elite": False,
+        "desc": "Estabilizar ecos interdimensionales con sensores arcanos",
+        "rewards": {"science": 42, "credits": 64},
+        "reward_summary": "+42🔮 +64🪙",
+    },
+    {
+        "id": "lake_leviathan", "icon": "🐉", "title": "Leyenda de las Aguas", "poi": "forest_shrine",
+        "skill": "pesca", "steps": 2, "elite": False,
+        "desc": "Rastrear al gran pez dorado legendario del manantial",
+        "rewards": {"food": 38, "credits": 76, "science": 18},
+        "reward_summary": "+38🌾 +76🪙 +18🔮",
+    },
+    {
+        "id": "legendary_relic", "icon": "👑", "title": "Reliquia del Rey Antiguo", "poi": "crystal_cave",
+        "skill": "construccion", "steps": 3, "elite": True,
+        "desc": "Misión cooperativa de élite: desenterrar cámara real olvidada",
+        "rewards": {"wood": 46, "stone": 46, "science": 38, "credits": 120},
+        "reward_summary": "★ +46🪵 +46🪨 +38🔮 +120🪙",
+    },
+]
+
 ALL_SKILLS = ("tala", "canteria", "agricultura", "comercio", "construccion", "pesca", "ciencia")
 
 SKILL_FOR_ACTION = {
@@ -211,6 +272,8 @@ WORK_DURATION_TICKS = {
     "farm": 20,
     "fish": 20,
     "research": 20,
+    "quest": 22,
+    "explore": 16,
     "build": 28,
     "eat": 18,
     "sleep": 28,
@@ -221,7 +284,7 @@ WORK_DURATION_TICKS = {
 MOOD_LOW = 35
 MEAL_FOOD_COST = 4
 RATION_FOOD_COST = 2
-WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "fish": 8, "research": 8, "build": 14}
+WORK_MOOD_COST = {"chop": 14, "mine": 16, "farm": 12, "fish": 8, "research": 8, "quest": 6, "explore": 4, "build": 14}
 
 DEFAULT_SPRITES = ["woman", "hunter", "villager3", "noble", "villager1", "princess", "monk", "villager4"]
 
@@ -320,6 +383,12 @@ class SimControlBody(BaseModel):
 class InteractBody(BaseModel):
     command: str = "greet"
     task: str | None = None
+    tx: float | None = None
+    ty: float | None = None
+
+
+class QuestAssignBody(BaseModel):
+    npc_id: str | None = None
 
 
 class TravelRequest(BaseModel):
@@ -375,6 +444,8 @@ class WorldStore:
         self.total_events_Estimate: int = 0
         self.travel_transits: list[dict[str, Any]] = []
         self.map_bonuses: list[dict[str, Any]] = []
+        self.active_quests: list[dict[str, Any]] = []
+        self.quests_completed: int = 0
 
         self.external_signal: dict[str, Any] | None = None
         self.paused: bool = False
@@ -424,6 +495,7 @@ class WorldStore:
                 "facing": 0,
                 "node": nd,
                 "path": [],
+                "free_target": None,
                 "pending_action": None,
                 "pending_target": None,
                 "station_idx": i % 4,
@@ -703,6 +775,13 @@ class WorldStore:
             )
             anc = sites.get(site_key) or self.tile_nodes.get("tower") or self.tile_nodes["hub"]
             return ((float(anc[0]) + 1.5 + (slot % 2 - 0.5) * 1.1) / MAP_TW, (float(anc[1]) + 2.7) / MAP_TH, 1)
+        if act in ("quest", "explore"):
+            q = next((item for item in self.active_quests if item["id"] == n.get("pending_target")), None) if act == "quest" else None
+            if q:
+                offsets = [(-1.0, 0.7, 3), (1.0, 0.7, 2), (-0.5, 1.3, 1), (0.5, 1.3, 1)]
+                ox, oy, facing = offsets[slot % 4]
+                return (clamp(q["tx"] + ox, 2.5, MAP_TW - 2.5) / MAP_TW, clamp(q["ty"] + oy, 2.5, MAP_TH - 2.5) / MAP_TH, facing)
+            return (float(n["x"]), float(n["y"]), int(n.get("facing", 0)))
         if act in self.work_stations:
             idx = n.get("station_idx", slot) % len(self.work_stations[act])
             tx, ty, facing = self.work_stations[act][idx]
@@ -786,6 +865,13 @@ class WorldStore:
                 if isinstance(sig.get("unlocked_techs"), list):
                     valid_techs = {t["id"] for t in TECH_TREE}
                     self.unlocked_techs = [t for t in sig["unlocked_techs"] if isinstance(t, str) and t in valid_techs]
+                if isinstance(sig.get("quests_completed"), (int, float)):
+                    self.quests_completed = max(0, int(sig["quests_completed"]))
+                if isinstance(sig.get("active_quests"), list):
+                    self.active_quests = [
+                        q for q in sig["active_quests"]
+                        if isinstance(q, dict) and {"id", "title", "tx", "ty", "steps_done", "steps_needed"} <= q.keys()
+                    ][:3]
                 if isinstance(sig.get("weather"), str):
                     self.weather = sig["weather"]
 
@@ -905,6 +991,8 @@ class WorldStore:
             sig["resources"] = self.resources
             sig["unlocked_buildings"] = self.unlocked_buildings
             sig["unlocked_techs"] = self.unlocked_techs
+            sig["quests_completed"] = self.quests_completed
+            sig["active_quests"] = self.active_quests
             sig["hour"] = round(self.hour, 2)
             sig["weather"] = self.weather
             prev_prog = dict(sig.get("npc_progress") or {})
@@ -1031,6 +1119,27 @@ class WorldStore:
                 message=f"⭐ {n['name']} subió {skill} a nivel {cur + 1} ({n['rank_title']})",
             )
 
+    def _segment_clear_of_water(self, x0: float, y0: float, x1: float, y1: float) -> bool:
+        wrects = self.layout.get("water_rects") or []
+        for step_i in range(1, 14):
+            u = step_i / 14.0
+            sx = x0 + (x1 - x0) * u
+            sy = y0 + (y1 - y0) * u
+            for rx0, ry0, rx1, ry1 in wrects:
+                if rx0 - 0.3 <= sx <= rx1 + 0.3 and ry0 - 0.3 <= sy <= ry1 + 0.3:
+                    return False
+        return True
+
+    def _pick_gateway_node(self, tx: float, ty: float) -> str:
+        dry_candidates = [
+            (nd, (ntx - tx) ** 2 + (nty - ty) ** 2)
+            for nd, (ntx, nty) in self.tile_nodes.items()
+            if self._segment_clear_of_water(ntx, nty, tx, ty)
+        ]
+        if dry_candidates:
+            return min(dry_candidates, key=lambda item: item[1])[0]
+        return min(self.tile_nodes.items(), key=lambda item: (item[1][0] - tx) ** 2 + (item[1][1] - ty) ** 2)[0]
+
     def _set_task(self, n: dict[str, Any], act: str, dest: str, label: str, target_id: str | None = None) -> None:
         if dest not in self.nodes:
             dest = "hub"
@@ -1038,6 +1147,7 @@ class WorldStore:
             n["node"] = "hub"
         n["pending_action"] = act
         n["pending_target"] = target_id
+        n["free_target"] = None
         n["working"] = False
         n["action_progress"] = 0.0
         if act == "chop":
@@ -1045,8 +1155,72 @@ class WorldStore:
             n["station_idx"] = random.choice(avail) if avail else (n["slot"] % 4)
         else:
             n["station_idx"] = n["slot"] % 4
-        n["path"] = find_path(n["node"], dest)[1:]
+        cur_nx, cur_ny = self.nodes[n["node"]]
+        off_road = ((float(n.get("x", cur_nx)) - cur_nx) ** 2 + (float(n.get("y", cur_ny)) - cur_ny) ** 2) > 0.0018
+        road_steps = find_path(n["node"], dest)[1:]
+        n["path"] = ([n["node"]] + road_steps) if off_road else road_steps
         n["task_label"] = label
+
+    def _set_open_world_task(
+        self, n: dict[str, Any], act: str, tx: float, ty: float, label: str, target_id: str | None = None
+    ) -> None:
+        gw = self._pick_gateway_node(tx, ty)
+        self._set_task(n, act, gw, label, target_id=target_id)
+        offsets = [(-0.9, 0.6), (0.9, 0.6), (-0.4, 1.1), (0.4, 1.1)]
+        ox, oy = offsets[int(n.get("slot", 0)) % 4]
+        ftx = clamp(tx + ox, 2.5, MAP_TW - 2.5) / MAP_TW
+        fty = clamp(ty + oy, 2.5, MAP_TH - 2.5) / MAP_TH
+        n["free_target"] = [round(ftx, 4), round(fty, 4)]
+
+    def _spawn_world_quest(self) -> dict[str, Any] | None:
+        if len(self.active_quests) >= 3:
+            return None
+        active_tids = {q.get("template_id") for q in self.active_quests}
+        active_pois = {q.get("poi") for q in self.active_quests}
+        pool = (
+            [t for t in QUEST_TEMPLATES if t["id"] not in active_tids and t["poi"] not in active_pois]
+            or [t for t in QUEST_TEMPLATES if t["id"] not in active_tids]
+            or list(QUEST_TEMPLATES)
+        )
+        tpl = random.choice(pool)
+        sites = self.layout.get("sites") or {}
+        anchor = sites.get(tpl["poi"])
+        if isinstance(anchor, list) and len(anchor) == 2:
+            qtx = round(clamp(float(anchor[0]) + 1.6, 4.0, MAP_TW - 4.5), 1)
+            qty = round(clamp(float(anchor[1]) + 2.2, 3.5, MAP_TH - 4.0), 1)
+        else:
+            groves = self.layout.get("groves") or [[16, 20]]
+            gx, gy = random.choice(groves)
+            qtx = round(clamp(float(gx) + 1.2, 5.0, MAP_TW - 5.5), 1)
+            qty = round(clamp(float(gy) + 1.2, 5.0, MAP_TH - 5.5), 1)
+        era_mult = max(1, compute_village_era(len(self.unlocked_buildings), len(self.unlocked_techs))["tier"] // 3)
+        scaled_rewards = {
+            k: (v if k == "mood" else int(round(v * (1.0 + 0.22 * (era_mult - 1)))))
+            for k, v in tpl["rewards"].items()
+        }
+        summary_parts = []
+        for k, icon in (("wood", "🪵"), ("stone", "🪨"), ("food", "🌾"), ("science", "🔮"), ("credits", "🪙"), ("mood", "😊")):
+            if k in scaled_rewards:
+                summary_parts.append(f"+{scaled_rewards[k]}{icon}")
+        quest = {
+            "id": f"q-{int(time.time() * 1000)}-{random.randint(10, 99)}",
+            "template_id": tpl["id"],
+            "icon": tpl["icon"],
+            "title": tpl["title"],
+            "desc": tpl["desc"],
+            "poi": tpl["poi"],
+            "skill": tpl["skill"],
+            "elite": bool(tpl.get("elite")),
+            "tx": qtx,
+            "ty": qty,
+            "steps_done": 0,
+            "steps_needed": int(tpl["steps"]),
+            "rewards": scaled_rewards,
+            "reward_summary": ("★ " if tpl.get("elite") else "") + " ".join(summary_parts),
+            "ttl": 540,
+        }
+        self.active_quests.append(quest)
+        return quest
 
     def _assign_next_task(self, n: dict[str, Any]) -> None:
         is_night = self.hour >= 21.5 or self.hour < 5.5
@@ -1087,9 +1261,13 @@ class WorldStore:
         can_research = "academy" in self.unlocked_buildings or "tower" in self.unlocked_buildings
         unresearched = len(self.unlocked_techs) < len(TECH_TREE)
         w_research = ((2.2 if unresearched else 1.25) * (1.6 if self.weather == "aurora" else 1.0)) if can_research else 0.0
+        w_quest = 2.5 if (self.active_quests and n["energy"] >= 40 and n["hunger"] <= 50) else 0.0
         w_chat = (1.7 if self.weather == "festival" else (1.3 if 19.2 <= self.hour <= 21.2 else 0.85)) if not is_night else 0.2
 
         role_low = n["role"].lower()
+        if "explor" in role_low or "cazad" in role_low or "guard" in role_low:
+            if w_quest > 0:
+                w_quest *= 1.65
         if "carpint" in role_low or "leñad" in role_low or "explor" in role_low:
             w_chop *= 1.35
         elif "agric" in role_low or "panad" in role_low or "chef" in role_low or "herbor" in role_low:
@@ -1108,10 +1286,28 @@ class WorldStore:
         choices = [
             (k, w) for k, w in [
                 ("chop", w_chop), ("mine", w_mine), ("farm", w_farm),
-                ("fish", w_fish), ("trade", w_trade), ("research", w_research), ("chat", w_chat),
+                ("fish", w_fish), ("trade", w_trade), ("research", w_research),
+                ("quest", w_quest), ("chat", w_chat),
             ] if w > 0
         ]
         act = random.choices([k for k, _ in choices], weights=[w for _, w in choices], k=1)[0]
+
+        if act == "quest" and self.active_quests:
+            # Pick quest needing cooperative help or matching villager specialty
+            best_q = min(
+                self.active_quests,
+                key=lambda q: (
+                    sum(1 for o in self.npcs.values() if o.get("pending_target") == q["id"])
+                    - (1 if q.get("elite") else 0)
+                    - (0.5 if q.get("skill") == n.get("top_skill") else 0)
+                ),
+            )
+            self._set_open_world_task(
+                n, "quest", best_q["tx"], best_q["ty"],
+                f"Misión: {best_q['icon']} {best_q['title']}",
+                target_id=best_q["id"],
+            )
+            return
 
         chat_spots = ["hub"] + (["well"] if "well" in self.unlocked_buildings else []) + (["torii"] if "torii" in self.unlocked_buildings else []) + [v for v in ("east_village", "south_village") if v in self.unlocked_buildings]
         research_spots = ["tower"] + (["wonder"] if "observatory" in self.unlocked_buildings else [])
@@ -1154,6 +1350,15 @@ class WorldStore:
                 n["current_action"] = "idle"
                 n["wait_ticks"] = 4
                 return
+        if act == "quest":
+            q_live = next((item for item in self.active_quests if item["id"] == n.get("pending_target")), None)
+            if not q_live:
+                n["pending_action"] = None
+                n["pending_target"] = None
+                n["free_target"] = None
+                n["current_action"] = "idle"
+                n["wait_ticks"] = 2
+                return
 
         sx, sy, facing = self._station_pos(act, n)
         n["x"], n["y"], n["facing"] = sx, sy, facing
@@ -1175,6 +1380,8 @@ class WorldStore:
             "farm": "Cuidando cultivos…",
             "fish": "Pescando en la laguna…",
             "research": "Investigando códices y estrellas…",
+            "quest": f"Resolviendo misión {(next((q['title'] for q in self.active_quests if q['id'] == n.get('pending_target')), 'en tierras salvajes'))}…",
+            "explore": "Explorando rincón salvaje…",
             "build": f"Construyendo {(self._next_building() or {}).get('name', 'obra')}…",
             "eat": "Comiendo junto al horno…",
             "sleep": "Durmiendo plácidamente…",
@@ -1199,6 +1406,14 @@ class WorldStore:
             if partner and ((partner["x"] - n["x"]) ** 2 + (partner["y"] - n["y"]) ** 2) < 0.06:
                 partner["speech"] = pair[1]
                 partner["speech_ticks"] = dur + 8
+        elif act == "quest":
+            n["speech"] = random.choice([
+                "¡Investigando este hallazgo!",
+                "¡Casi tengo la clave!",
+                "¡Por la gloria de la aldea!",
+                "¡Qué lugar tan increíble!",
+            ])
+            n["speech_ticks"] = dur + 4
 
     def _complete_work(self, n: dict[str, Any]) -> None:
         act = n["pending_action"] or n["current_action"]
@@ -1220,7 +1435,7 @@ class WorldStore:
         silk_mult = 1.4 if "silk_guilds" in self.unlocked_techs else 1.0
         zen_factor = (0.72 if "torii" in self.unlocked_buildings else 1.0) * (0.5 if self.weather in ("festival", "aurora") else 1.0)
 
-        if act in ("chop", "mine", "farm", "fish", "research"):
+        if act in ("chop", "mine", "farm", "fish", "research", "quest", "explore"):
             n["mood"] = clamp(n["mood"] - WORK_MOOD_COST[act] * zen_factor)
 
         if act == "chop":
@@ -1385,6 +1600,69 @@ class WorldStore:
             loc = "santuario" if n["node"] == "torii" else "plaza"
             self._persist_event(n["npc_id"], "chat", loc, value=1, message=f"{n['name']}: \"{n['speech'] or '¡Buen día!'}\"")
 
+        elif act == "explore":
+            coins_found = random.randint(9, 18)
+            sci_found = random.randint(4, 9)
+            food_found = random.randint(4, 8)
+            n["credits"] += coins_found
+            self.resources["science"] = self.resources.get("science", 0) + sci_found
+            self.resources["food"] += food_found
+            n["mood"] = clamp(n["mood"] + 12)
+            n["energy"] = clamp(n["energy"] - 4 * energy_mult)
+            n["celebrate_ticks"] = 16
+            n["reward_text"] = f"🧭 +{coins_found}🪙 +{sci_found}🔮"
+            n["reward_ticks"] = 22
+            n["task_label"] = f"Exploró (+{coins_found}🪙 +{sci_found}🔮)"
+            self._gain_xp(n, "research")
+            self._persist_event(
+                n["npc_id"], "explore", "frontera", value=coins_found,
+                message=f"🧭 {n['name']} exploró tierras salvajes (+{coins_found}🪙, +{sci_found}🔮, +{food_found}🌾)",
+            )
+
+        elif act == "quest":
+            q = next((item for item in self.active_quests if item["id"] == target_id), None)
+            n["energy"] = clamp(n["energy"] - 5 * energy_mult)
+            q_skill_act = next((a for a, sk in SKILL_FOR_ACTION.items() if sk == (q or {}).get("skill")), "research")
+            self._gain_xp(n, q_skill_act)
+            if q:
+                q["steps_done"] = int(q.get("steps_done", 0)) + 1
+                if q["steps_done"] >= q["steps_needed"]:
+                    self.active_quests = [item for item in self.active_quests if item["id"] != q["id"]]
+                    self.quests_completed += 1
+                    rw = q.get("rewards") or {}
+                    for rk in ("wood", "stone", "food", "science"):
+                        if rk in rw:
+                            self.resources[rk] = self.resources.get(rk, 0) + int(rw[rk])
+                    if "credits" in rw:
+                        share = max(12, int(rw["credits"]) // max(1, len(self.npcs)))
+                        n["credits"] += int(rw["credits"]) - share * (len(self.npcs) - 1)
+                        for other in self.npcs.values():
+                            if other["npc_id"] != n["npc_id"]:
+                                other["credits"] += share
+                    mood_boost = int(rw.get("mood", 14))
+                    for villager in self.npcs.values():
+                        villager["mood"] = clamp(villager["mood"] + mood_boost)
+                        villager["celebrate_ticks"] = max(villager.get("celebrate_ticks", 0), 22)
+                    self._gain_xp(n, q_skill_act)
+                    n["speech"] = f"¡Misión {q['title']} completada!"
+                    n["speech_ticks"] = 30
+                    n["reward_text"] = f"⚔️ {q['reward_summary']}"
+                    n["reward_ticks"] = 28
+                    n["task_label"] = f"Completó {q['title']}!"
+                    msg = f"⚔️ ¡{n['name']} completó la misión «{q['icon']} {q['title']}»! ({q['reward_summary']})"
+                    self.stimulus_banner = {"source": "mision", "kind": "quest", "value": self.quests_completed, "message": msg, "ts": time.strftime("%H:%M:%S")}
+                    self.stimulus_ticks = 75
+                    self._persist_event(n["npc_id"], "quest", q.get("poi", "frontera"), value=self.quests_completed, message=msg)
+                    self._persist_state()
+                else:
+                    n["reward_text"] = f"⚔️ {q['steps_done']}/{q['steps_needed']}"
+                    n["reward_ticks"] = 20
+                    n["task_label"] = f"Avanzó {q['title']} ({q['steps_done']}/{q['steps_needed']})"
+                    # Continue solving next stage right on site if healthy!
+                    if n["energy"] >= 28 and n["hunger"] <= 68:
+                        n["pending_action"] = "quest"
+                        n["pending_target"] = q["id"]
+
         n["wait_ticks"] = 2
 
     async def step(self) -> None:
@@ -1445,6 +1723,15 @@ class WorldStore:
             if len(self.map_bonuses) < 2 and self.tick_count % bonus_interval == 18:
                 self._spawn_map_bonus()
 
+            # Dynamic Open-World NPC Quests & Frontier Expeditions!
+            engaged_qids = {n.get("pending_target") for n in self.npcs.values() if n.get("pending_action") == "quest" or n.get("current_action") == "quest"}
+            for q in self.active_quests:
+                if q["id"] not in engaged_qids:
+                    q["ttl"] = int(q.get("ttl", 500)) - 1
+            self.active_quests = [q for q in self.active_quests if int(q.get("ttl", 1)) > 0]
+            if len(self.active_quests) < 2 and (self.tick_count == 4 or self.tick_count % 42 == 12):
+                self._spawn_world_quest()
+
             dt_scale = TICK_SECONDS / 0.7
             walk_tech_mult = (1.30 if "imperial_airships" in self.unlocked_techs else 1.0) * (1.20 if "airship_dock" in self.unlocked_buildings else 1.0)
             drain_mult = 0.75 if "fauna_bond" in self.unlocked_techs else 1.0
@@ -1487,9 +1774,35 @@ class WorldStore:
                         n["x"], n["y"] = tx, ty
                         n["node"] = nxt_node
                         n["path"].pop(0)
-                        if not n["path"]:
+                        if not n["path"] and not n.get("free_target"):
                             n["moving"] = False
                             self._begin_work(n)
+
+                # Phase A2: Free off-road Open-World trekking from gateway road node to wilderness POI!
+                elif n.get("free_target"):
+                    ftx, fty = float(n["free_target"][0]), float(n["free_target"][1])
+                    dx = ftx - n["x"]
+                    dy = fty - n["y"]
+                    dist = (dx * dx + dy * dy) ** 0.5
+                    rank_speed = (1.0 + min(0.24, n.get("rank_tier", 0) * 0.04)) * walk_tech_mult
+                    speed_mult = 1.45 if n["boost_ticks"] > 0 else (0.50 if n["slow"] else rank_speed)
+                    step_len = 0.0046 * self.speed * speed_mult
+                    if abs(dx) > abs(dy):
+                        n["facing"] = 2 if dx < 0 else 3
+                    else:
+                        n["facing"] = 1 if dy < 0 else 0
+
+                    if dist > step_len:
+                        n["x"] += (dx / dist) * step_len
+                        n["y"] += (dy / dist) * step_len
+                        n["moving"] = True
+                        n["working"] = False
+                        n["current_action"] = "idle"
+                    else:
+                        n["x"], n["y"] = ftx, fty
+                        n["free_target"] = None
+                        n["moving"] = False
+                        self._begin_work(n)
 
                 # Phase B: actively performing animated on-site work
                 elif n["working"]:
@@ -1512,7 +1825,7 @@ class WorldStore:
                         n["wait_ticks"] -= 1
                     else:
                         self._assign_next_task(n)
-                        if n["pending_action"] and not n["path"]:
+                        if n["pending_action"] and not n["path"] and not n.get("free_target"):
                             self._begin_work(n)
 
             if self.tick_count % 22 == 0:
@@ -1589,9 +1902,23 @@ class WorldStore:
                     self._set_task(n, actual_act, dest, lbl)
                     n["speech"] = "¡En marcha!"
                 n["speech_ticks"] = 20
-                if n["pending_action"] and not n["path"]:
+                if n["pending_action"] and not n["path"] and not n.get("free_target"):
                     self._begin_work(n)
                 self._persist_event(n["npc_id"], "stimulus", n["node"], value=1, message=f"🎯 Asignaste '{task}' a {n['name']}")
+
+            elif cmd == "explore" and body and body.tx is not None and body.ty is not None:
+                etx = round(clamp(float(body.tx), 2.5, MAP_TW - 2.5), 1)
+                ety = round(clamp(float(body.ty), 2.5, MAP_TH - 2.5), 1)
+                # Ensure target tile is dry land
+                for rx0, ry0, rx1, ry1 in (self.layout.get("water_rects") or []):
+                    if rx0 - 0.5 <= etx <= rx1 + 0.5 and ry0 - 0.5 <= ety <= ry1 + 0.5:
+                        raise HTTPException(status_code=409, detail="Ese punto está sobre el agua")
+                self._set_open_world_task(n, "explore", etx, ety, f"🧭 Explorar ({int(etx)}, {int(ety)})")
+                n["speech"] = "¡A explorar tierras salvajes!"
+                n["speech_ticks"] = 22
+                if n["pending_action"] and not n["path"] and not n.get("free_target"):
+                    self._begin_work(n)
+                self._persist_event(n["npc_id"], "explore", "frontera", value=1, message=f"🧭 Enviaste a {n['name']} a explorar ({int(etx)}, {int(ety)})")
 
             else:
                 n["mood"] = clamp(n["mood"] + 8)
@@ -1697,6 +2024,8 @@ class WorldStore:
             self.crop_stage = 0.35
             self.travel_transits = []
             self.map_bonuses = []
+            self.active_quests = []
+            self.quests_completed = 0
             self._init_npcs()
             self._persist_event("system", "reset", "aldea", value=1, message="↺ Aldea reiniciada a Día 1 (1 casa inicial)")
             self._persist_state()
@@ -1871,6 +2200,44 @@ class WorldStore:
             await self._broadcast()
             return self.snapshot()
 
+    async def spawn_quest_endpoint(self) -> dict[str, Any]:
+        async with self._lock:
+            if len(self.active_quests) >= 3:
+                raise HTTPException(status_code=409, detail="Ya hay 3 misiones activas en el mundo")
+            q = self._spawn_world_quest()
+            if q:
+                msg = f"📜 Nueva misión en el mundo: {q['icon']} {q['title']} ({q['reward_summary']})"
+                self.stimulus_banner = {"source": "frontera", "kind": "quest", "value": 1, "message": msg, "ts": time.strftime("%H:%M:%S")}
+                self.stimulus_ticks = 70
+                self._persist_event("system", "quest", q["poi"], value=1, message=msg)
+                self._persist_state()
+                await self._broadcast()
+            return self.snapshot()
+
+    async def assign_quest_endpoint(self, quest_id: str, body: QuestAssignBody | None = None) -> dict[str, Any]:
+        async with self._lock:
+            q = next((item for item in self.active_quests if item["id"] == quest_id), None)
+            if q is None:
+                raise HTTPException(status_code=404, detail="Misión ya completada o no disponible")
+            npc = self.npcs.get(body.npc_id) if (body and body.npc_id) else None
+            if npc is None:
+                if not self.npcs:
+                    raise HTTPException(status_code=409, detail="No hay aldeanos en la aldea")
+                npc = max(self.npcs.values(), key=lambda item: float(item.get("energy", 50)) - float(item.get("hunger", 30)))
+            self._set_open_world_task(
+                npc, "quest", q["tx"], q["ty"],
+                f"Misión: {q['icon']} {q['title']}",
+                target_id=q["id"],
+            )
+            npc["speech"] = f"¡En marcha a {q['title']}!"
+            npc["speech_ticks"] = 24
+            npc["boost_ticks"] = max(int(npc.get("boost_ticks", 0)), 45)
+            if npc["pending_action"] and not npc["path"] and not npc.get("free_target"):
+                self._begin_work(npc)
+            self._persist_event(npc["npc_id"], "quest", q["poi"], value=1, message=f"⚔️ {npc['name']} partió hacia «{q['icon']} {q['title']}»")
+            await self._broadcast()
+            return self.snapshot()
+
     def get_sql_telemetry(self) -> dict[str, Any]:
         queries = {
             "recent": (
@@ -2005,7 +2372,13 @@ class WorldStore:
                         "world_id": self.world_id,
                         "day_count": self.day_count,
                         "external_signal": json.dumps(
-                            {"resources": self.resources, "unlocked_buildings": self.unlocked_buildings, "weather": self.weather},
+                            {
+                                "resources": self.resources,
+                                "unlocked_buildings": self.unlocked_buildings,
+                                "unlocked_techs": self.unlocked_techs,
+                                "quests_completed": self.quests_completed,
+                                "weather": self.weather,
+                            },
                             ensure_ascii=False,
                         ),
                         "actualizado": time.strftime("%H:%M:%S"),
@@ -2019,6 +2392,15 @@ class WorldStore:
         mm = int((self.hour - hh) * 60)
         era = compute_village_era(len(self.unlocked_buildings), len(self.unlocked_techs))
         self.resources.setdefault("science", 0)
+        quests_out = []
+        for q in self.active_quests:
+            heroes = [
+                n["name"].split()[0]
+                for n in self.npcs.values()
+                if (n.get("pending_target") == q["id"] and n.get("pending_action") == "quest")
+                or (n.get("current_action") == "quest" and abs(n["x"] * MAP_TW - q["tx"]) < 2.6 and abs(n["y"] * MAP_TH - q["ty"]) < 2.6)
+            ]
+            quests_out.append({**q, "assigned_npcs": heroes})
         return {
             "world": {
                 "world_id": self.world_id,
@@ -2039,6 +2421,8 @@ class WorldStore:
                 "resources": self.resources,
                 "total_credits": sum(int(n.get("credits", 0)) for n in self.npcs.values()),
                 "map_bonuses": list(self.map_bonuses),
+                "active_quests": quests_out,
+                "quests_completed": self.quests_completed,
                 "unlocked_buildings": self.unlocked_buildings,
                 "unlocked_techs": self.unlocked_techs,
                 "tech_tree": TECH_TREE,
@@ -2253,6 +2637,16 @@ async def royal_banquet() -> dict[str, Any]:
 @app.post("/api/tech/{tech_id}/research")
 async def research_technology(tech_id: str) -> dict[str, Any]:
     return await store.research_tech(tech_id)
+
+
+@app.post("/api/quests/spawn")
+async def spawn_quest() -> dict[str, Any]:
+    return await store.spawn_quest_endpoint()
+
+
+@app.post("/api/quests/{quest_id}/assign")
+async def assign_quest(quest_id: str, body: QuestAssignBody | None = None) -> dict[str, Any]:
+    return await store.assign_quest_endpoint(quest_id, body)
 
 
 @app.post("/api/sim")

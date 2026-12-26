@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aldea del Valle · EDEM E2E</title>
-  <link rel="stylesheet" href="/static/style.css?v=astral-civ-11" />
+  <link rel="stylesheet" href="/static/style.css?v=open-world-quests-14" />
 </head>
 <body>
   <canvas id="worldCanvas"></canvas>
@@ -60,6 +60,7 @@
     </div>
     <button class="hud-btn boost-build-btn" id="btnBoostBuild" title="Caravana del Gremio (-120🪙 → +28🪵 +24🪨 e impulsar obra)">⚡ Obra</button>
     <button class="hud-btn banquet-btn" id="btnBanquet" title="Celebrar Gran Banquete Real (-200🪙 → sacia hambre, +energía, +XP y desata Festival)">🎉 Banquete</button>
+    <button class="hud-btn quest-ribbon-btn" id="btnOpenQuests" title="Ver Misiones del Mundo Abierto y enviar aventureros">⚔️ Misiones <span id="questReadyBadge">0</span></button>
     <button class="hud-btn tech-ribbon-btn" id="btnOpenTech" title="Abrir Árbol de Tecnologías de la Civilización">🧬 Tecnologías <span id="techReadyBadge">0/8</span></button>
   </div>
 
@@ -86,7 +87,7 @@
     </div>
     <div class="minimap-card" id="minimapWrap">
       <canvas id="minimapCanvas" width="144" height="83"></canvas>
-      <div class="minimap-caption" id="minimapCaption">Clic en radar · clic dcho. en mapa = ordenar</div>
+      <div class="minimap-caption" id="minimapCaption">Clic radar · clic dcho. mapa = ordenar / explorar</div>
     </div>
   </div>
 
@@ -166,7 +167,7 @@
     <div class="side-tabs" role="tablist">
       <button class="side-tab active" data-stab="npcs" type="button">👥 Aldeanos</button>
       <button class="side-tab" data-stab="tech" type="button">🧬 Ciencia <small id="techCountLbl">0</small></button>
-      <button class="side-tab" data-stab="empire" type="button">🏛️ Imperio <small id="buildCountLbl">0</small></button>
+      <button class="side-tab" data-stab="empire" type="button">⚔️ Mundo <small id="buildCountLbl">0</small></button>
       <button class="side-tab" data-stab="events" type="button">📜 Crónica</button>
     </div>
 
@@ -181,8 +182,19 @@
       <div id="techList" class="tech-list"></div>
     </div>
 
-    <!-- Tab 3: Village Buildings & Active Travelers -->
+    <!-- Tab 3: Open-World Quests, Monuments & Active Travelers -->
     <div class="side-pane" id="paneEmpire">
+      <div class="quest-board-box">
+        <div class="quest-board-head">
+          <div>
+            <strong>⚔️ Misiones del Mundo</strong>
+            <small id="questDoneLbl">0 completadas</small>
+          </div>
+          <button class="quest-spawn-btn" id="btnSpawnQuest" type="button" title="Generar nueva misión en tierras salvajes">+ Misión</button>
+        </div>
+        <div id="questList" class="quest-list"></div>
+      </div>
+      <div class="empire-sec-lbl">🏛️ Monumentos y Obras Construidas</div>
       <div id="buildStrip" class="build-strip"></div>
       <div id="awayDetailList" class="away-detail-list"></div>
     </div>
@@ -216,6 +228,6 @@
     </div>
   </section>
 
-  <script src="/static/game.js?v=astral-civ-11"></script>
+  <script src="/static/game.js?v=open-world-quests-14"></script>
 </body>
 </html>
