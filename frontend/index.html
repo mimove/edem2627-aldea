@@ -4,12 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Aldea del Valle · EDEM E2E</title>
-  <link rel="stylesheet" href="/static/style.css?v=cc0-galleon-bosses-19" />
+  <link rel="stylesheet" href="/static/style.css?v=clean-cozy-ui-20" />
 </head>
 <body>
   <canvas id="worldCanvas"></canvas>
 
-  <!-- SLEEK ZERO-TRUNCATION TOP HUD -->
+  <!-- SLEEK SINGLE-ROW TOP HUD -->
   <header class="hud-top" id="hudTop">
     <div class="hud-title-box">
       <div class="hud-dot" id="connDot" title="Conexión SSE en tiempo real"></div>
@@ -28,61 +28,52 @@
     </div>
 
     <div class="res-bar">
-      <span class="res-pill wood-pill" title="Madera obtenida talando en el bosque">
+      <span class="res-pill wood-pill" id="pillWood" title="Madera obtenida talando en el bosque">
         <svg class="res-svg" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="8" width="11" height="5" rx="2" fill="#92400e" stroke="#451a03" stroke-width="1"/><rect x="3" y="4" width="11" height="5" rx="2" fill="#b45309" stroke="#451a03" stroke-width="1"/><circle cx="13.2" cy="6.5" r="2.2" fill="#fde68a" stroke="#78350f" stroke-width="0.9"/><circle cx="11.2" cy="10.5" r="2.2" fill="#fcd34d" stroke="#78350f" stroke-width="0.9"/></svg>
         <small class="res-lbl">Madera</small> <strong id="resWood">0</strong>
       </span>
-      <span class="res-pill stone-pill" title="Piedra extraída en la cantera">
+      <span class="res-pill stone-pill" id="pillStone" title="Piedra extraída en la cantera">
         <svg class="res-svg" viewBox="0 0 16 16" aria-hidden="true"><polygon points="3,12 2,7 6,3 12,4 14,9 12,13" fill="#94a3b8" stroke="#1e293b" stroke-width="1.1"/><polygon points="6,3 12,4 10,8 4,7" fill="#e2e8f0"/><polygon points="10,8 12,4 14,9 12,13 9,12" fill="#64748b"/></svg>
         <small class="res-lbl">Piedra</small> <strong id="resStone">0</strong>
       </span>
-      <span class="res-pill food-pill" title="Comida cosechada en el huerto y pescada en el puerto">
+      <span class="res-pill food-pill" id="pillFood" title="Comida cosechada en el huerto y pescada en el puerto">
         <svg class="res-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14 C6 10, 9 6, 13 2" stroke="#84cc16" stroke-width="1.4" fill="none"/><ellipse cx="10.5" cy="4.5" rx="2.3" ry="1.3" transform="rotate(-35 10.5 4.5)" fill="#fde047" stroke="#a16207" stroke-width="0.7"/><ellipse cx="8.2" cy="7.2" rx="2.3" ry="1.3" transform="rotate(-35 8.2 7.2)" fill="#facc15" stroke="#a16207" stroke-width="0.7"/><ellipse cx="6.2" cy="9.8" rx="2.2" ry="1.2" transform="rotate(-35 6.2 9.8)" fill="#fbbf24" stroke="#a16207" stroke-width="0.7"/></svg>
         <small class="res-lbl">Comida</small> <strong id="resFood">0</strong>
       </span>
-      <span class="res-pill coins-pill" title="Oro total acumulado por los habitantes">
+      <span class="res-pill coins-pill" id="pillCoins" title="Oro total acumulado por los habitantes">
         <svg class="res-svg gold-svg" viewBox="0 0 16 16" aria-hidden="true"><defs><linearGradient id="g24k" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="48%" stop-color="#facc15"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs><circle cx="6" cy="9.5" r="4.8" fill="#d97706" stroke="#78350f" stroke-width="1"/><circle cx="6" cy="9" r="3.9" fill="url(#g24k)"/><circle cx="10.2" cy="6.6" r="4.9" fill="#b45309" stroke="#78350f" stroke-width="1"/><circle cx="10.2" cy="6.1" r="4.1" fill="url(#g24k)"/><polygon points="10.2,3.3 11,5.2 13,5.4 11.4,6.6 11.9,8.5 10.2,7.4 8.5,8.5 9,6.6 7.4,5.4 9.4,5.2" fill="#fffbeb"/></svg>
         <small class="res-lbl">Oro</small> <strong id="resCoins">0</strong>
       </span>
-      <span class="res-pill science-pill" title="Ciencia generada en Academia, Observatorio, Torre IoT y Meteoritos para desbloquear Tecnologías">
+      <span class="res-pill science-pill" id="pillScience" title="Ciencia generada para desbloquear Tecnologías">
         <svg class="res-svg" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.5 13.5,6.2 11.2,14 4.8,14 2.5,6.2" fill="#a855f7" stroke="#3b0764" stroke-width="1"/><polygon points="8,2.4 12.4,6.3 8,9.2 3.6,6.3" fill="#e879f9"/><polygon points="8,2.8 10.2,6.2 8,8.2" fill="#67e8f9"/></svg>
         <small class="res-lbl">Ciencia</small> <strong id="resScience">0</strong>
       </span>
     </div>
 
     <div class="hud-actions">
-      <div class="stim-group" title="Clima y eventos cósmicos en vivo (POST /api/stimulus)">
+      <div class="stim-group" title="Clima y eventos en vivo (POST /api/stimulus)">
         <button class="hud-btn stim-btn" data-stim="sun" title="Cielo despejado">☀</button>
         <button class="hud-btn stim-btn" data-stim="rain" title="Tormenta en el valle (cultivos ×2)">🌧</button>
-        <button class="hud-btn stim-btn" data-stim="festival" title="Gran Festival: fuegos artificiales, banderines, ventas ×1.5 y +ánimo">🌸</button>
-        <button class="hud-btn stim-btn" data-stim="aurora" title="Aurora Astral y Lluvia de Estrellas: Ciencia ×2, XP ×1.5 y Meteorito Estelar">☄️</button>
+        <button class="hud-btn stim-btn" data-stim="festival" title="Festival en la aldea (fuegos artificiales y +ánimo)">🌸</button>
+        <button class="hud-btn stim-btn" data-stim="aurora" title="Aurora Astral y Lluvia de Estrellas (Ciencia ×2)">☄️</button>
         <button class="hud-btn stim-btn" data-stim="supply" title="Enviar cofre Cloud de suministros">📦</button>
       </div>
       <button class="hud-btn sql-btn" id="btnSql" title="Ver tablas PostgreSQL y consultas SQL en vivo">🗄️ SQL</button>
       <button class="hud-btn" id="btnSpeed" title="Velocidad del mundo (1× / 2× / 4× / 8×)">1×</button>
       <button class="hud-btn" id="btnPause" title="Pausar / reanudar simulación">⏸</button>
-      <button class="hud-btn" id="btnAudio" title="Música ambiental pentatónica + efectos retro (Web Audio)">🔇</button>
-      <button class="hud-btn" id="btnReset" title="Reiniciar aldea a Día 1 (1 sola casa)">↺</button>
+      <button class="hud-btn" id="btnAudio" title="Música ambiental + efectos retro">🔇</button>
+      <button class="hud-btn" id="btnReset" title="Reiniciar aldea a Día 1">↺</button>
       <button class="hud-btn" id="btnToggleSide" title="Mostrar / ocultar panel lateral">▸</button>
     </div>
   </header>
 
-  <!-- UNCUT CENTERED NEXT PROJECT & CIVILIZATION RIBBON -->
+  <!-- MINIMAL, CALM SINGLE-PILL PROJECT PROGRESS INDICATOR (clicks open Aldea tab) -->
   <div class="hud-project-bar" id="hudProjectBar">
-    <div class="next-project-pill" id="nextBuildWrap">
+    <button class="next-project-pill" id="nextBuildWrap" type="button" title="Clic para abrir el panel de progreso de la aldea">
       <span id="nextBuildPill">🏗️ —</span>
       <div class="next-project-track"><div class="next-project-fill" id="nextBuildFill"></div></div>
-    </div>
-    <button class="hud-btn golden-age-pill" id="goldenAgePill" type="button" title="Esplendor hacia Edad de Oro (Civ VI): obras, misiones, tecnologías y niveles cargan 100 pts → Producción, Oro, Ciencia y XP ×1.5">
-      <span id="goldenAgeText">🌟 Esplendor 0/100</span>
-      <span class="ga-mini-track"><span class="ga-mini-fill" id="goldenAgeFill"></span></span>
     </button>
-    <button class="hud-btn boost-build-btn" id="btnBoostBuild" title="Caravana del Gremio (-120 Oro → +28 Madera +24 Piedra e impulsar obra)">⚡ Obra</button>
-    <button class="hud-btn miracle-btn" id="btnMiracle" title="Invocar Milagro Solar (-150 Oro → rayo celestial, +50 Energía, cosecha al 100%, cofre y +28 Esplendor)">✨ Milagro</button>
-    <button class="hud-btn banquet-btn" id="btnBanquet" title="Celebrar Gran Banquete Real (-200 Oro → sacia hambre, +energía, +XP y desata Festival)">🎉 Banquete</button>
-    <button class="hud-btn boss-ribbon-btn" id="btnBossEvent" title="Desafío de Jefe Épico Cooperativo en la Frontera (gana Reliquias Legendarias)">🐉 <span id="bossRibbonLbl">Coloso</span></button>
-    <button class="hud-btn quest-ribbon-btn" id="btnOpenQuests" title="Ver Misiones del Mundo Abierto, Reliquias y Logros">⚔️ Misiones <span id="questReadyBadge">0</span></button>
-    <button class="hud-btn tech-ribbon-btn" id="btnOpenTech" title="Abrir Árbol de Tecnologías de la Civilización">🧬 <span id="techReadyBadge">0/8</span></button>
+    <button class="hud-btn boss-ribbon-btn active" id="btnBossEvent" type="button" style="display:none" title="¡Evento épico activo en la frontera! Clic para convocar héroes">🐉 <span id="bossRibbonLbl">¡Jefe!</span></button>
   </div>
 
   <!-- CLASSROOM CINEMA SHOWCASE WATERMARK (visible only in 🎬 Cinema Mode) -->
@@ -103,7 +94,7 @@
   <!-- LIVE DISCONNECT / RECONNECTING ALERT BANNER -->
   <div class="conn-banner" id="connBanner" style="display:none">
     <span class="conn-spinner"></span>
-    <span id="connBannerText">⚠️ Conexión en vivo interrumpida con esta aldea · reconectando automáticamente…</span>
+    <span id="connBannerText">⚠️ Conexión en vivo interrumpida · reconectando…</span>
   </div>
 
   <!-- LIVE WEBHOOK / PORTAL / TREASURE TOAST BANNER -->
@@ -112,25 +103,25 @@
     <span id="stimToastText">📡 Señal recibida</span>
   </div>
 
-  <!-- FLOATING CAMERA CONTROLS + LABELS TOGGLE + PIXEL MINIMAP -->
+  <!-- COMPACT 2x3 CAMERA DOCK + PIXEL MINIMAP -->
   <div class="cam-dock">
     <div class="cam-controls">
       <button class="cam-btn" id="btnZoomIn" title="Acercar (rueda ratón)">＋</button>
-      <button class="cam-btn" id="btnZoomReset" title="Ajustar mapa completo (doble clic)">⟲</button>
       <button class="cam-btn" id="btnZoomOut" title="Alejar">－</button>
-      <button class="cam-btn" id="btnLabels" title="Mostrar / ocultar carteles de todos los edificios (o pasa el ratón sobre un edificio)">🏷️</button>
-      <button class="cam-btn" id="btnCinema" title="Modo Cine / Proyector de Clase (oculta paneles y recorre el mundo · tecla ESC para salir)">🎬</button>
-      <button class="cam-btn active" id="btnMinimap" title="Mostrar / ocultar radar del mundo">🗺️</button>
+      <button class="cam-btn" id="btnZoomReset" title="Ajustar mapa completo (doble clic)">⟲</button>
+      <button class="cam-btn" id="btnLabels" title="Mostrar / ocultar nombres de edificios">🏷️</button>
+      <button class="cam-btn" id="btnCinema" title="Modo Cine (tecla ESC para salir)">🎬</button>
+      <button class="cam-btn active" id="btnMinimap" title="Mostrar / ocultar minimapa">🗺️</button>
     </div>
     <div class="minimap-card" id="minimapWrap">
-      <canvas id="minimapCanvas" width="144" height="83"></canvas>
-      <div class="minimap-caption" id="minimapCaption">Clic radar · clic dcho. mapa = ordenar / explorar</div>
+      <canvas id="minimapCanvas" width="140" height="80"></canvas>
+      <div class="minimap-caption" id="minimapCaption">Clic radar · clic dcho. mapa</div>
     </div>
   </div>
 
-  <!-- FOCUSED, TABBED RIGHT SIDEBAR -->
+  <!-- CLEAN, ROOMY 3-TAB RIGHT SIDEBAR -->
   <aside class="hud-side" id="hudSide">
-    <!-- Selected Villager Compact RPG Card -->
+    <!-- Selected Villager Card (Zero Overflow!) -->
     <div class="inspector-card" id="inspectorCard">
       <div class="insp-header">
         <div class="portrait-box" id="inspPortraitBox">
@@ -140,12 +131,12 @@
         <div class="insp-title">
           <div class="insp-name-row">
             <strong id="inspName">Lucía</strong>
-            <span class="insp-coins" id="inspCoins">25 🪙</span>
+            <span class="insp-coins" id="inspCoins">25</span>
           </div>
           <div class="insp-rank" id="inspRank">🌱 Aprendiz</div>
           <div class="insp-meta-line">
             <span class="insp-role" id="inspRole">Panadera</span>
-            <span class="insp-trait" id="inspTrait" title="Rasgo innato de personalidad">🔥 Incansable</span>
+            <span class="insp-trait" id="inspTrait" title="Rasgo de personalidad">🔥 Incansable</span>
             <span class="insp-origin" id="inspOrigin"></span>
           </div>
           <div class="insp-task" id="inspTask">En la aldea</div>
@@ -157,7 +148,7 @@
       </div>
 
       <div class="insp-vitals" id="inspVitals">
-        <div class="iv-item" title="Hambre (baja al comer pan o raciones)">
+        <div class="iv-item" title="Hambre (baja al comer pan o darle una ración)">
           <div class="iv-lbl"><span>🍖 Hambre</span><strong id="inspHungerVal">20%</strong></div>
           <div class="mini-bar"><div id="inspHungerBar" style="width:20%;background:#fb923c"></div></div>
         </div>
@@ -165,7 +156,7 @@
           <div class="iv-lbl"><span>⚡ Energía</span><strong id="inspEnergyVal">80%</strong></div>
           <div class="mini-bar"><div id="inspEnergyBar" style="width:80%;background:#38bdf8"></div></div>
         </div>
-        <div class="iv-item" title="Ánimo (sube charlando, en el Santuario o en Festival)">
+        <div class="iv-item" title="Ánimo (sube charlando o en Festival)">
           <div class="iv-lbl"><span>😊 Ánimo</span><strong id="inspMoodVal">90%</strong></div>
           <div class="mini-bar"><div id="inspMoodBar" style="width:90%;background:#34d399"></div></div>
         </div>
@@ -175,21 +166,24 @@
 
       <div class="insp-btns">
         <button class="act-btn" data-cmd="greet" title="Saludar (+ánimo)">👋 Saludar</button>
-        <button class="act-btn" data-cmd="feed" title="Dar comida (-2🌾, -55 hambre)">🍙 Ración</button>
+        <button class="act-btn" data-cmd="feed" title="Dar ración (-2 comida, -55 hambre)">🍙 Ración</button>
         <button class="act-btn" data-cmd="boost" title="Impulso de velocidad (+50 energía)">⚡ Impulso</button>
-        <button class="act-btn follow-btn" id="btnFollow" title="Seguir con la cámara a este aldeano">🎯 Seguir</button>
+        <button class="act-btn follow-btn" id="btnFollow" title="Seguir con la cámara">🎯 Seguir</button>
       </div>
 
-      <div class="insp-orders" title="También puedes hacer clic derecho directamente sobre una zona del mapa">
-        <button class="ord-btn" data-task="chop" title="Talar en el bosque">🪓</button>
-        <button class="ord-btn" data-task="mine" title="Picar en la cantera">⛏️</button>
-        <button class="ord-btn" data-task="farm" title="Cosechar en el huerto">🌾</button>
-        <button class="ord-btn" data-task="fish" title="Pescar en el puerto">🎣</button>
-        <button class="ord-btn" data-task="trade" title="Comerciar oro en el mercado"><svg class="inl-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#facc15" stroke="#78350f" stroke-width="1.2"/><polygon points="8,3.6 9.2,6.4 12.2,6.7 9.9,8.6 10.6,11.5 8,9.9 5.4,11.5 6.1,8.6 3.8,6.7 6.8,6.4" fill="#fffbeb"/></svg></button>
-        <button class="ord-btn" data-task="research" title="Investigar Ciencia en Academia / Torre IoT">🔮</button>
-        <button class="ord-btn" data-task="build" title="Priorizar construcción">🏗️</button>
-        <button class="ord-btn" data-task="sleep" title="Ir a descansar">💤</button>
-        <button class="ord-btn" data-task="chat" title="Charlar en la plaza">💬</button>
+      <div class="insp-orders">
+        <select id="orderTaskSelect" class="task-select" aria-label="Ordenar tarea al habitante" title="Envía a este habitante a una tarea (o haz clic derecho en el mapa)">
+          <option value="">📋 Enviar a tarea… (o clic dcho. mapa)</option>
+          <option value="chop">🪓 Talar madera en el bosque</option>
+          <option value="mine">⛏️ Picar piedra en la cantera</option>
+          <option value="farm">🌾 Cuidar cultivos del huerto</option>
+          <option value="fish">🎣 Pescar en la laguna</option>
+          <option value="trade">🪙 Comerciar en el mercado</option>
+          <option value="research">🔮 Investigar Ciencia</option>
+          <option value="build">🏗️ Construir siguiente obra</option>
+          <option value="sleep">💤 Ir a descansar a casa</option>
+          <option value="chat">💬 Charlar en la plaza</option>
+        </select>
       </div>
 
       <div class="insp-orders travel-bar" id="travelControls" style="display:none">
@@ -201,11 +195,10 @@
       <div class="travel-chip-row" id="travelStatus" aria-live="polite"></div>
     </div>
 
-    <!-- Clean 4-Tab Segmented Sidebar Switcher -->
+    <!-- Clean 3-Tab Segmented Sidebar Switcher -->
     <div class="side-tabs" role="tablist">
-      <button class="side-tab active" data-stab="npcs" type="button">👥 Aldeanos</button>
-      <button class="side-tab" data-stab="tech" type="button">🧬 Ciencia <small id="techCountLbl">0</small></button>
-      <button class="side-tab" data-stab="empire" type="button">⚔️ Mundo <small id="buildCountLbl">0</small></button>
+      <button class="side-tab active" data-stab="npcs" type="button">👥 Habitantes</button>
+      <button class="side-tab" data-stab="empire" type="button">🏛️ Aldea <span id="aldeaAlertDot" class="tab-dot" style="display:none"></span></button>
       <button class="side-tab" data-stab="events" type="button">📜 Crónica</button>
     </div>
 
@@ -214,35 +207,54 @@
       <div id="npcList" class="npc-list"></div>
     </div>
 
-    <!-- Tab 2: Civilization Eras & 8-Tech Research Tree -->
-    <div class="side-pane" id="paneTech">
-      <div id="eraProgressCard" class="era-progress-card"></div>
-      <div id="techList" class="tech-list"></div>
-    </div>
-
-    <!-- Tab 3: Epic Bosses, Open-World Quests, Legendary Relics, Achievements & Monuments -->
+    <!-- Tab 2: Simplified Village Progress, Actions, Active Adventure & Collapsible Collection -->
     <div class="side-pane" id="paneEmpire">
-      <div id="bossRaidCard" class="boss-raid-card"></div>
+      <div id="eraProgressCard" class="era-progress-card"></div>
+
+      <div class="village-actions-row">
+        <button class="v-act-btn" id="btnBoostBuild" type="button" title="Caravana del Gremio (-120 Oro → +28 Madera, +24 Piedra e impulsa la obra)"><span>⚡ Impulsar Obra</span><small>120 Oro</small></button>
+        <button class="v-act-btn" id="btnMiracle" type="button" title="Milagro Solar (-150 Oro → cosecha al 100%, +energía y cofre)"><span>✨ Milagro</span><small>150 Oro</small></button>
+        <button class="v-act-btn" id="btnBanquet" type="button" title="Gran Banquete (-200 Oro → sacia hambre, +XP y Festival)"><span>🎉 Fiesta</span><small>200 Oro</small></button>
+      </div>
+
+      <div id="bossRaidCard" class="boss-raid-card" style="display:none"></div>
+
+      <div id="techActiveBox" class="clean-section-box">
+        <div class="sec-head-row">
+          <strong>🧬 Investigación Científica</strong>
+          <small id="techCountLbl">0/8</small>
+        </div>
+        <div id="techList" class="tech-list"></div>
+        <button id="btnShowAllTechs" class="tech-show-all" type="button" aria-expanded="false" aria-controls="techList">Ver todas las tecnologías</button>
+      </div>
+
       <div class="quest-board-box">
         <div class="quest-board-head">
           <div>
-            <strong>⚔️ Misiones del Mundo</strong>
+            <strong>🧭 Aventura en el Valle</strong>
             <small id="questDoneLbl">0 completadas</small>
           </div>
-          <button class="quest-spawn-btn" id="btnSpawnQuest" type="button" title="Generar nueva misión en tierras salvajes">+ Misión</button>
+          <button class="quest-spawn-btn" id="btnSpawnQuest" type="button" title="Explorar una nueva misión en el valle">+ Misión</button>
         </div>
         <div id="questList" class="quest-list"></div>
       </div>
-      <div class="empire-sec-lbl">🏺 Museo de Reliquias Legendarias <small id="relicCountLbl">0/8</small></div>
-      <div id="relicShelf" class="relic-shelf"></div>
-      <div class="empire-sec-lbl">🏆 Logros de Civilización <small id="achievCountLbl">0/8</small></div>
-      <div id="achievStrip" class="achiev-strip"></div>
-      <div class="empire-sec-lbl">🏛️ Monumentos y Obras Construidas</div>
-      <div id="buildStrip" class="build-strip"></div>
-      <div id="awayDetailList" class="away-detail-list"></div>
+
+      <details class="clean-drawer" id="collectionDrawer">
+        <summary>🏆 Colección, Obras y Eventos <small id="collectionSummaryLbl">0 obras</small></summary>
+        <div class="drawer-inner">
+          <div class="empire-sec-lbl">🏛️ Obras Construidas <small id="buildCountLbl">0</small></div>
+          <div id="buildStrip" class="build-strip"></div>
+          <div class="empire-sec-lbl">🏺 Reliquias <small id="relicCountLbl">0/8</small></div>
+          <div id="relicShelf" class="relic-shelf"></div>
+          <div class="empire-sec-lbl">🏆 Logros <small id="achievCountLbl">0/8</small></div>
+          <div id="achievStrip" class="achiev-strip"></div>
+          <div id="awayDetailList" class="away-detail-list"></div>
+          <button class="demo-boss-btn" id="btnSummonBossDemo" type="button" title="Despertar manualmente un Coloso épico en la frontera">🐉 Despertar Coloso en la frontera</button>
+        </div>
+      </details>
     </div>
 
-    <!-- Tab 4: Full-height PostgreSQL Event Chronicle -->
+    <!-- Tab 3: Full-height PostgreSQL Event Chronicle -->
     <div class="side-pane" id="paneEvents">
       <div id="eventList" class="event-list"></div>
     </div>
@@ -271,6 +283,6 @@
     </div>
   </section>
 
-  <script src="/static/game.js?v=cc0-galleon-bosses-19"></script>
+  <script src="/static/game.js?v=clean-cozy-ui-20"></script>
 </body>
 </html>

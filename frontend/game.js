@@ -162,6 +162,14 @@
       .replaceAll('🔮', ICON_SVG.science);
   }
 
+  function fmtNum(val) {
+    const n = Math.round(Number(val) || 0);
+    const abs = Math.abs(n);
+    if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, '').replace('.', ',')}M`;
+    if (abs >= 10_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '').replace('.', ',')}k`;
+    return String(n);
+  }
+
   function drawPixelGoldCoin(targetCtx, cx, cy, r = 3.8, spinPhase = 0) {
     const rx = Math.max(1.2, Math.abs(Math.cos(spinPhase)) * r);
     targetCtx.save();
@@ -306,15 +314,15 @@
     big: i % 5 === 0,
   }));
   const airships = [
-    { x: 160, y: 122, dir: 1, spd: 21, puffTimer: 0, palette: ['#dc2626', '#fbbf24', '#991b1b'] },
-    { x: VW - 220, y: 268, dir: -1, spd: 17, puffTimer: 0.25, palette: ['#0284c7', '#e0f2fe', '#075985'] },
+    { x: 160, y: 112, dir: 1, spd: 12, puffTimer: 0, palette: ['#dc2626', '#fbbf24', '#991b1b'] },
+    { x: VW - 220, y: 268, dir: -1, spd: 11, puffTimer: 0.45, palette: ['#0284c7', '#e0f2fe', '#075985'] },
   ];
-  const birdFlocks = Array.from({ length: 3 }, (_, i) => ({
+  const birdFlocks = Array.from({ length: 1 }, (_, i) => ({
     x: (i * 410 + 90) % VW,
-    y: 58 + i * 155,
-    vx: 26 + i * 4,
-    vy: (i % 2 === 0 ? 3.5 : -3.5),
-    ph: i * 1.9,
+    y: 64,
+    vx: 19,
+    vy: 2.2,
+    ph: 0.4,
   }));
   const caravan = { u: 0.15, dir: 1, pause: 0, lastCoinStep: -1 };
   const tradeShip = { u: 0.2, dir: 1, pause: 0, lastUnload: -1, px: 0, py: 0, active: false };
@@ -393,8 +401,8 @@
   function getStageMetrics() {
     const cinema = document.body.classList.contains('cinema-mode');
     const sideCollapsed = cinema || document.body.classList.contains('side-collapsed') || lastW <= 960;
-    const sidePad = cinema ? 10 : (sideCollapsed ? 12 : 288);
-    const topPad = cinema ? 10 : 84;
+    const sidePad = cinema ? 10 : (sideCollapsed ? 12 : 312);
+    const topPad = cinema ? 10 : 66;
     const botPad = 10;
     const leftPad = cinema ? 10 : 12;
     const availW = Math.max(320, lastW - sidePad - leftPad);
@@ -3075,23 +3083,23 @@
       }
     });
 
-    // CRUISING ROYAL PIXEL-ART SKYSHIPS / DIRIGIBLES (Era 6+, Airship Dock, or Imperial Aeronautics Tech!)
+    // CRUISING ROYAL PIXEL-ART SKYSHIP (calm: at most 1 leisurely dirigible high in the sky!)
     const techs = state.unlocked_techs || [];
     const eraTier = state.era?.tier || 1;
-    const shipCount = Math.min(2, (built.includes('airship_dock') ? 1 : 0) + (techs.includes('imperial_airships') ? 1 : 0) + (eraTier >= 7 ? 1 : (eraTier >= 6 && !built.includes('airship_dock') ? 1 : 0)));
+    const shipCount = (built.includes('airship_dock') || techs.includes('imperial_airships') || eraTier >= 6) ? 1 : 0;
     for (let si = 0; si < shipCount; si++) {
       const sh = airships[si];
       sh.x += sh.dir * sh.spd * dt;
       if (sh.dir > 0 && sh.x > VW + 90) sh.x = -90;
       if (sh.dir < 0 && sh.x < -90) sh.x = VW + 90;
-      const bobY = Math.sin(t * 1.8 + si * 2.4) * 3.5;
+      const bobY = Math.sin(t * 1.4 + si * 2.4) * 2.5;
       const sx = Math.round(sh.x);
       const sy = Math.round(sh.y + bobY);
 
       sh.puffTimer -= dt;
       if (sh.puffTimer <= 0) {
-        sh.puffTimer = 0.42;
-        spawnSmoke(sx - sh.dir * 26, sy + 5, 0.42);
+        sh.puffTimer = 0.95;
+        spawnSmoke(sx - sh.dir * 26, sy + 5, 0.34);
       }
 
       bctx.save();
@@ -3642,25 +3650,31 @@
       ctx.fillStyle = isSel ? '#fef3c7' : (isForeign ? '#cffafe' : '#f1f5f9');
       ctx.fillText(label, sx, labelY + 7.4);
 
-      if (n.reward_ticks > 0 && n.reward_text) {
-        const lift = (24 - Math.min(24, n.reward_ticks)) * 1.15;
-        const ry = headY - 27 - lift;
-        const cleanReward = String(n.reward_text).replaceAll('🪙', '').trim();
+      const isMilestone = /[🏆🏗️⭐👑🏺]/.test(String(n.reward_text || ''));
+      if (n.reward_ticks > 0 && n.reward_text && (isSel || isMilestone)) {
+        const lift = (20 - Math.min(20, n.reward_ticks)) * 1.05;
+        const ry = headY - 26 - lift;
         const hasCoin = String(n.reward_text).includes('🪙');
-        ctx.font = '800 10.5px -apple-system, sans-serif';
+        const cleanReward = String(n.reward_text)
+          .replaceAll('🪙', '')
+          .replaceAll('🎣', '')
+          .replaceAll('🐟', '🌾')
+          .replace(/\s+/g, ' ')
+          .trim();
+        ctx.font = '800 10px -apple-system, sans-serif';
         const tw = ctx.measureText(cleanReward).width;
-        const pillW = tw + (hasCoin ? 22 : 12);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        const pillW = tw + (hasCoin ? 28 : 18);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
         ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.roundRect(sx - pillW / 2, ry - 8, pillW, 15, 999);
+        ctx.roundRect(sx - pillW / 2, ry - 8.5, pillW, 16, 999);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#fde047';
-        ctx.fillText(cleanReward, sx + (hasCoin ? -5 : 0), ry + 0.2);
+        ctx.fillText(cleanReward, sx + (hasCoin ? -5 : 0), ry + 0.3);
         if (hasCoin) {
-          drawPixelGoldCoin(ctx, sx - 5 + tw * 0.5 + 7, ry - 0.5, 4.0, t * 7);
+          drawPixelGoldCoin(ctx, sx - 5 + tw * 0.5 + 8, ry - 0.3, 3.8, t * 7);
         }
       }
 
@@ -4026,36 +4040,29 @@
     document.getElementById('btnFollow').classList.toggle('active', cam.followNpc);
   };
   function switchSidebarTab(key) {
-    document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.stab === key));
-    document.getElementById('paneNpcs').classList.toggle('active', key === 'npcs');
-    document.getElementById('paneTech').classList.toggle('active', key === 'tech');
-    document.getElementById('paneEmpire').classList.toggle('active', key === 'empire');
-    document.getElementById('paneEvents').classList.toggle('active', key === 'events');
+    const normalized = key === 'tech' ? 'empire' : key;
+    document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.stab === normalized));
+    document.getElementById('paneNpcs')?.classList.toggle('active', normalized === 'npcs');
+    document.getElementById('paneEmpire')?.classList.toggle('active', normalized === 'empire');
+    document.getElementById('paneEvents')?.classList.toggle('active', normalized === 'events');
   }
   document.querySelectorAll('.side-tab').forEach(tab => {
     tab.onclick = () => switchSidebarTab(tab.dataset.stab);
   });
-  document.getElementById('btnOpenTech').onclick = () => {
-    if (document.body.classList.contains('side-collapsed')) {
-      document.body.classList.remove('side-collapsed');
-      document.getElementById('btnToggleSide').textContent = '▸';
-    }
-    switchSidebarTab('tech');
+  let showAllTechs = false;
+  document.getElementById('btnShowAllTechs').onclick = () => {
+    showAllTechs = !showAllTechs;
+    if (snapshot) updateHud(snapshot);
   };
-  document.getElementById('goldenAgePill').onclick = () => {
-    if (document.body.classList.contains('side-collapsed')) {
-      document.body.classList.remove('side-collapsed');
-      document.getElementById('btnToggleSide').textContent = '▸';
-    }
-    switchSidebarTab('tech');
-  };
-  document.getElementById('btnOpenQuests').onclick = () => {
+  document.getElementById('nextBuildWrap').onclick = () => {
     if (document.body.classList.contains('side-collapsed')) {
       document.body.classList.remove('side-collapsed');
       document.getElementById('btnToggleSide').textContent = '▸';
     }
     switchSidebarTab('empire');
   };
+  const summonDemoBtn = document.getElementById('btnSummonBossDemo');
+  if (summonDemoBtn) summonDemoBtn.onclick = () => spawnEpicBoss();
   document.getElementById('btnSpawnQuest').onclick = async () => {
     try {
       const res = await fetch('/api/quests/spawn', { method: 'POST' });
@@ -4216,27 +4223,17 @@
     }
     prevEraTier = era.tier;
 
-    // Update Civilization VI Golden Age Meter Pill
+    // Golden Age subtle feedback on Era badge when active
     const ga = data.state.golden_age || { active: false, points: 0, ticks_left: 0, count: 0 };
-    const gaPill = document.getElementById('goldenAgePill');
-    const gaText = document.getElementById('goldenAgeText');
-    const gaFill = document.getElementById('goldenAgeFill');
-    if (gaPill && gaText && gaFill) {
-      gaPill.classList.toggle('active', Boolean(ga.active));
-      if (ga.active) {
-        gaText.textContent = '🌟 ¡EDAD DE ORO ×1.5!';
-        gaFill.style.width = `${Math.min(100, Math.round((ga.ticks_left / 180) * 100))}%`;
-        if (!prevGoldenActive) {
-          const hubPos = layout?.tile_nodes?.hub || [19.5, 10.6];
-          spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'coin', 22);
-          SFX.aurora();
-        }
-      } else {
-        gaText.textContent = `🌟 Edad de Oro ${ga.points || 0}/100`;
-        gaFill.style.width = `${Math.min(100, ga.points || 0)}%`;
+    if (ga.active) {
+      document.getElementById('eraBadge').textContent = `🌟 Era ${era.tier} · ¡Edad de Oro!`;
+      if (!prevGoldenActive) {
+        const hubPos = layout?.tile_nodes?.hub || [19.5, 10.6];
+        spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'coin', 14);
+        SFX.aurora();
       }
-      prevGoldenActive = Boolean(ga.active);
     }
+    prevGoldenActive = Boolean(ga.active);
     const archLbl = data.world.archetype_label && data.world.layout?.mode === 'procedural'
       ? ` · ${data.world.archetype_label}`
       : '';
@@ -4259,11 +4256,18 @@
     const res = data.state.resources || { wood: 0, stone: 0, food: 0, science: 0 };
     const sciVal = Number(res.science) || 0;
     const totalCoins = data.state.total_credits ?? data.npcs.reduce((acc, n) => acc + (Number(n.credits) || 0), 0);
-    document.getElementById('resWood').textContent = res.wood;
-    document.getElementById('resStone').textContent = res.stone;
-    document.getElementById('resFood').textContent = res.food;
-    document.getElementById('resCoins').textContent = totalCoins;
-    document.getElementById('resScience').textContent = sciVal;
+    document.getElementById('resWood').textContent = fmtNum(res.wood);
+    document.getElementById('resStone').textContent = fmtNum(res.stone);
+    document.getElementById('resFood').textContent = fmtNum(res.food);
+    document.getElementById('resCoins').textContent = fmtNum(totalCoins);
+    document.getElementById('resScience').textContent = fmtNum(sciVal);
+    const setTip = (id, label, val) => { const el = document.getElementById(id); if (el) el.title = `${label}: ${Number(val || 0).toLocaleString('es-ES')}`; };
+    setTip('pillWood', 'Madera', res.wood);
+    setTip('pillStone', 'Piedra', res.stone);
+    setTip('pillFood', 'Comida', res.food);
+    setTip('pillCoins', 'Oro total de los habitantes', totalCoins);
+    setTip('pillScience', 'Ciencia', sciVal);
+
     const boostBtn = document.getElementById('btnBoostBuild');
     if (boostBtn) boostBtn.disabled = totalCoins < 120;
     const miracleBtn = document.getElementById('btnMiracle');
@@ -4275,8 +4279,8 @@
     const liveBoss = data.state.world_boss;
     if (bossRibbonBtn && bossRibbonLbl) {
       const hasB = Boolean(liveBoss && liveBoss.hp > 0);
-      bossRibbonBtn.classList.toggle('active', hasB);
-      bossRibbonLbl.textContent = hasB ? `¡Jefe ♥${liveBoss.hp}/${liveBoss.max_hp}!` : 'Coloso';
+      bossRibbonBtn.style.display = hasB ? 'inline-flex' : 'none';
+      if (hasB) bossRibbonLbl.textContent = `¡${liveBoss.name} ♥${liveBoss.hp}/${liveBoss.max_hp}!`;
     }
 
     const feedButton = document.querySelector('[data-cmd="feed"]');
@@ -4290,9 +4294,9 @@
       const totalNeed = Math.max(1, nb.wood + nb.stone);
       const pct = Math.min(100, Math.round(((wHave + sHave) / totalNeed) * 100));
       document.getElementById('nextBuildPill').innerHTML =
-        `🏗️ ${escapeHtml(nb.name)} · ${res.wood}/${nb.wood} ${ICON_SVG.wood} · ${res.stone}/${nb.stone} ${ICON_SVG.stone} · ${richIcons(escapeHtml(nb.bonus || ''))}`;
+        `🏗️ ${escapeHtml(nb.name)} · ${fmtNum(res.wood)}/${fmtNum(nb.wood)} ${ICON_SVG.wood} · ${fmtNum(res.stone)}/${fmtNum(nb.stone)} ${ICON_SVG.stone}`;
       document.getElementById('nextBuildWrap').title =
-        `${nb.name}: ${res.wood}/${nb.wood} madera y ${res.stone}/${nb.stone} piedra (${pct}%) · ${nb.bonus || ''}`;
+        `${nb.name}: ${res.wood}/${nb.wood} madera y ${res.stone}/${nb.stone} piedra (${pct}%) · ${nb.bonus || ''} (clic para abrir Aldea)`;
       document.getElementById('nextBuildFill').style.width = `${pct}%`;
     } else {
       document.getElementById('nextBuildPill').textContent = '★ Todas las maravillas completadas';
@@ -4322,9 +4326,11 @@
       const pBox = document.getElementById('inspPortraitBox');
       pBox.className = 'portrait-box' + (isForeign ? ' visitor' : ((sel.rank_tier || 0) >= 4 ? ' legend' : ''));
 
-      document.getElementById('inspLevel').textContent = `Nv.${sel.level || 1}`;
+      document.getElementById('inspLevel').textContent = `Nv.${fmtNum(sel.level || 1)}`;
+      document.getElementById('inspLevel').title = `Nivel total ${sel.level || 1}`;
       document.getElementById('inspName').textContent = sel.name;
-      document.getElementById('inspCoins').innerHTML = `${escapeHtml(sel.credits)} ${ICON_SVG.gold}`;
+      document.getElementById('inspCoins').innerHTML = `${escapeHtml(fmtNum(sel.credits))} ${ICON_SVG.gold}`;
+      document.getElementById('inspCoins').title = `${Number(sel.credits || 0).toLocaleString('es-ES')} monedas de oro`;
       document.getElementById('inspRank').textContent = sel.rank_title || '🌱 Aprendiz';
       document.getElementById('inspRole').textContent = sel.role;
       const traitEl = document.getElementById('inspTrait');
@@ -4363,13 +4369,13 @@
       const topSk = sel.top_skill || 'tala';
       document.getElementById('inspSkills').innerHTML = [
         ['🪓', 'tala', 'Tala', sk.tala || 1],
-        ['⛏️', 'canteria', 'Cant', sk.canteria || 1],
-        [ICON_SVG.food, 'agricultura', 'Agri', sk.agricultura || 1],
+        ['⛏️', 'canteria', 'Mina', sk.canteria || 1],
+        [ICON_SVG.food, 'agricultura', 'Agro', sk.agricultura || 1],
         ['🎣', 'pesca', 'Pesca', sk.pesca || 1],
-        [ICON_SVG.gold, 'comercio', 'Com', sk.comercio || 1],
+        [ICON_SVG.gold, 'comercio', 'Merc', sk.comercio || 1],
         ['🏗️', 'construccion', 'Obra', sk.construccion || 1],
-        [ICON_SVG.science, 'ciencia', 'Ciencia', sk.ciencia || 1],
-      ].map(([ic, key, lb, lv]) => `<div class="sk-chip ${key === topSk ? 'top' : ''}" title="${lb} nivel ${lv}"><span>${ic}</span>Nv.${lv}</div>`).join('');
+        [ICON_SVG.science, 'ciencia', 'Cien', sk.ciencia || 1],
+      ].map(([ic, key, lb, lv]) => `<div class="sk-chip ${key === topSk ? 'top' : ''}" title="${lb}: nivel ${lv}"><span>${ic}</span>${lb} ${fmtNum(lv)}</div>`).join('');
 
       const btnHome = document.getElementById('btnReturnHome');
       if (isForeign && travel.enabled && travel.peers.includes(sel.origin_world_id)) {
@@ -4452,7 +4458,7 @@
       const img = row.querySelector('.npc-mini-face');
       if (img && !img.src.endsWith(faceUrl)) img.src = faceUrl;
       row.querySelector('.npc-name').innerHTML = `${badge}${escapeHtml(n.name)}${isForeign ? ` <small style="color:#67e8f9">· ${escapeHtml(origin)}</small>` : ''}`;
-      row.querySelector('.npc-lvl-tag').textContent = `Nv.${Number(n.level) || 1}`;
+      row.querySelector('.npc-lvl-tag').textContent = `Nv.${fmtNum(Number(n.level) || 1)}`;
       row.querySelector('.npc-task-sub').textContent = n.task_label || n.role;
       row.querySelector('.v-h-txt').textContent = `${hPct}%`;
       row.querySelector('.v-e-txt').textContent = `${ePct}%`;
@@ -4462,13 +4468,16 @@
       row.querySelector('.v-m-bar').style.width = `${mPct}%`;
     });
 
-    // Civilization Era Progress & Interactive 8-Tech Tree (reconciled cleanly without race conditions)
+    // Unified, Calm Aldea Progress Tab (shows only next 2 unresearched techs; hides completed tech wall & calm boss noise!)
     const techTree = data.state.tech_tree || [];
     const unlockedTechs = data.state.unlocked_techs || [];
-    const canAffordAnyTech = techTree.some(t => !unlockedTechs.includes(t.id) && sciVal >= t.cost);
-    document.getElementById('techCountLbl').textContent = `${unlockedTechs.length}/${techTree.length || 8}`;
-    document.getElementById('techReadyBadge').textContent = `${unlockedTechs.length}/${techTree.length || 8}`;
-    document.getElementById('btnOpenTech').classList.toggle('ready', canAffordAnyTech);
+    const pendingTechs = techTree.filter(t => !unlockedTechs.includes(t.id));
+    const canAffordAnyTech = pendingTechs.some(t => sciVal >= t.cost);
+    const hasActiveBoss = Boolean(liveBoss && liveBoss.hp > 0);
+    const alertDot = document.getElementById('aldeaAlertDot');
+    if (alertDot) alertDot.style.display = (canAffordAnyTech || hasActiveBoss) ? 'inline-block' : 'none';
+    const techCountEl = document.getElementById('techCountLbl');
+    if (techCountEl) techCountEl.textContent = `${unlockedTechs.length}/${techTree.length || 8}`;
 
     const eraScore = era.score ?? (built.length + unlockedTechs.length * 2);
     const eraNext = era.next_at;
@@ -4476,55 +4485,65 @@
     document.getElementById('eraProgressCard').innerHTML = `
       <div class="era-prog-top">
         <span>${escapeHtml(era.icon)} Era ${era.tier}/8 · ${escapeHtml(era.name)}</span>
-        <span>${ICON_SVG.science} ${sciVal}</span>
+        <span>🌟 ${ga.active ? '¡Edad de Oro ×1.5!' : `${ga.points || 0}/100`}</span>
       </div>
       <div class="mini-bar" style="height:5px"><div style="width:${eraPct}%;background:linear-gradient(90deg,#c084fc,#38bdf8)"></div></div>
-      <div class="era-prog-sub">🏛️ <strong>${escapeHtml(archLblEra)}</strong> · ${eraNext ? `Avance ${eraScore}/${eraNext} hacia Era ${era.tier + 1}` : '☀️ Máxima Era Cósmica alcanzada'} · ${ga.active ? '🌟 <strong>Edad de Oro activa (×1.5)</strong>' : `🌟 Edad de Oro ${ga.points || 0}/100`}</div>
+      <div class="era-prog-sub">🏛️ <strong>${escapeHtml(archLblEra)}</strong> · ${eraNext ? `Avance ${eraScore}/${eraNext} hacia Era ${era.tier + 1}` : 'Máxima Era alcanzada'}${nb ? ` · Siguiente: <strong>${escapeHtml(nb.name)}</strong>` : ''}</div>
     `;
 
+    const techActiveBox = document.getElementById('techActiveBox');
     const techListEl = document.getElementById('techList');
-    const techSig = `${sciVal}|${unlockedTechs.join(',')}|${techTree.length}`;
-    if (techListEl.dataset.sig !== techSig) {
-      techListEl.dataset.sig = techSig;
-      techListEl.innerHTML = techTree.map(tc => {
-        const done = unlockedTechs.includes(tc.id);
-        const afford = !done && sciVal >= tc.cost;
-        return `
-          <div class="tech-card ${done ? 'unlocked' : (afford ? 'affordable' : '')}">
-            <div class="tech-head">
-              <span>${escapeHtml(tc.icon)} ${escapeHtml(tc.name)}</span>
-              ${done
-                ? '<span class="tech-done-pill">✓ Activa</span>'
-                : `<button class="tech-action-btn" data-tech="${escapeHtml(tc.id)}" ${afford ? '' : 'disabled'}>${ICON_SVG.science} ${tc.cost}</button>`}
-            </div>
-            <div class="tech-desc">${richIcons(escapeHtml(tc.bonus))}</div>
-          </div>`;
-      }).join('');
-      techListEl.querySelectorAll('.tech-action-btn').forEach(btn => {
-        btn.onclick = async () => {
-          const tid = btn.dataset.tech;
-          try {
-            const resp = await fetch(`/api/tech/${encodeURIComponent(tid)}/research`, { method: 'POST' });
-            if (resp.ok) {
-              SFX.aurora();
-              const hubPt = layout?.tile_nodes?.hub || [19.5, 10.8];
-              ringBursts.push({ x: hubPt[0] * TILE, y: hubPt[1] * TILE, t: 0, dur: 0.9 });
-              spawnBurst(hubPt[0] * TILE, hubPt[1] * TILE, 'portal', 24);
-              spawnBurst(hubPt[0] * TILE, hubPt[1] * TILE, 'gold', 18);
-              updateHud(await resp.json());
-            }
-          } catch {}
-        };
-      });
+    if (techActiveBox && techListEl) {
+      if (techTree.length > 0) {
+        techActiveBox.style.display = 'flex';
+        const toggle = document.getElementById('btnShowAllTechs');
+        toggle.textContent = showAllTechs ? 'Ver menos' : 'Ver todas las tecnologías';
+        toggle.setAttribute('aria-expanded', String(showAllTechs));
+        const visibleTechs = showAllTechs ? techTree : pendingTechs.slice(0, 2);
+        const techSig = `${sciVal}|${unlockedTechs.join(',')}|${visibleTechs.map(t => t.id).join(',')}`;
+        if (techListEl.dataset.sig !== techSig) {
+          techListEl.dataset.sig = techSig;
+          techListEl.innerHTML = visibleTechs.map(tc => {
+            const done = unlockedTechs.includes(tc.id);
+            const afford = !done && sciVal >= tc.cost;
+            return `
+              <div class="tech-card ${done ? 'unlocked' : (afford ? 'affordable' : '')}">
+                <div class="tech-head">
+                  <span>${escapeHtml(tc.icon)} ${escapeHtml(tc.name)}</span>
+                  ${done ? '<span class="tech-done-pill">✓ Activa</span>' : `<button class="tech-action-btn" data-tech="${escapeHtml(tc.id)}" ${afford ? '' : 'disabled'}>${ICON_SVG.science} ${fmtNum(tc.cost)}</button>`}
+                </div>
+                <div class="tech-desc">${richIcons(escapeHtml(tc.bonus))}</div>
+              </div>`;
+          }).join('');
+          techListEl.querySelectorAll('.tech-action-btn').forEach(btn => {
+            btn.onclick = async () => {
+              const tid = btn.dataset.tech;
+              try {
+                const resp = await fetch(`/api/tech/${encodeURIComponent(tid)}/research`, { method: 'POST' });
+                if (resp.ok) {
+                  SFX.aurora();
+                  const hubPt = layout?.tile_nodes?.hub || [19.5, 10.8];
+                  ringBursts.push({ x: hubPt[0] * TILE, y: hubPt[1] * TILE, t: 0, dur: 0.9 });
+                  spawnBurst(hubPt[0] * TILE, hubPt[1] * TILE, 'portal', 16);
+                  updateHud(await resp.json());
+                }
+              } catch {}
+            };
+          });
+        }
+      } else {
+        techActiveBox.style.display = 'none';
+      }
     }
 
-    // Epic World Boss Raid Card, Legendary Relics Museum & Civilization Achievements!
+    // Epic World Boss Raid Card — ONLY visible when an actual Boss is active!
     const bossCardEl = document.getElementById('bossRaidCard');
     if (bossCardEl) {
-      const bSig = liveBoss ? `${liveBoss.id}:${liveBoss.hp}:${(liveBoss.assigned_npcs || []).join(',')}` : `calm:${bDone}`;
-      if (bossCardEl.dataset.sig !== bSig) {
-        bossCardEl.dataset.sig = bSig;
-        if (liveBoss && liveBoss.hp > 0) {
+      if (liveBoss && liveBoss.hp > 0) {
+        bossCardEl.style.display = 'flex';
+        const bSig = `${liveBoss.id}:${liveBoss.hp}:${(liveBoss.assigned_npcs || []).join(',')}`;
+        if (bossCardEl.dataset.sig !== bSig) {
+          bossCardEl.dataset.sig = bSig;
           const hpPct = Math.max(0, Math.min(100, Math.round((liveBoss.hp / Math.max(1, liveBoss.max_hp)) * 100)));
           const bHeroes = (liveBoss.assigned_npcs && liveBoss.assigned_npcs.length)
             ? `⚔️ ${escapeHtml(liveBoss.assigned_npcs.join(', '))}`
@@ -4545,22 +4564,16 @@
               </div>
               <button class="boss-rally-btn" id="btnRallyBossNow" type="button">📯 ¡Convocar!</button>
             </div>
-            <div class="quest-desc">${escapeHtml(liveBoss.desc || '')}</div>
             <div class="boss-hp-track"><div class="boss-hp-fill" style="width:${hpPct}%"></div></div>
             <div class="quest-meta">
               <span>${richIcons(escapeHtml(liveBoss.reward_summary || ''))}</span>
               <span class="quest-heroes">${bHeroes}</span>
             </div>`;
           document.getElementById('btnRallyBossNow').onclick = () => rallyAllToBoss();
-        } else {
-          bossCardEl.className = 'boss-raid-card calm';
-          bossCardEl.innerHTML = `
-            <div class="boss-head-row" style="color:#e2e8f0">
-              <span>🐉 Eventos Épicos <small style="color:#94a3b8">(${bDone} derrotado${bDone === 1 ? '' : 's'})</small></span>
-              <button class="quest-spawn-btn" id="btnSummonBossCard" type="button" title="Despertar un Jefe Épico cooperativo en la frontera">🐉 Invocar Coloso</button>
-            </div>`;
-          document.getElementById('btnSummonBossCard').onclick = () => spawnEpicBoss();
         }
+      } else {
+        bossCardEl.style.display = 'none';
+        bossCardEl.dataset.sig = 'calm';
       }
     }
 
@@ -4594,11 +4607,12 @@
       }
     }
 
-    // Open-World Quest Board (reconciled cleanly without click races)
+    // Open-World Quest Board (clean, calm: displays up to 2 quests)
     const activeQuests = data.state.active_quests || [];
-    document.getElementById('questReadyBadge').textContent = `${activeQuests.length}`;
-    document.getElementById('questDoneLbl').textContent = `${qDone} completada${qDone === 1 ? '' : 's'}`;
-    document.getElementById('btnSpawnQuest').disabled = activeQuests.length >= 3;
+    const questReadyEl = document.getElementById('questReadyBadge');
+    if (questReadyEl) questReadyEl.textContent = `${activeQuests.length}`;
+    document.getElementById('questDoneLbl').textContent = `${fmtNum(qDone)} completada${qDone === 1 ? '' : 's'}`;
+    document.getElementById('btnSpawnQuest').disabled = activeQuests.length >= 2;
 
     const questListEl = document.getElementById('questList');
     const qSig = `${selectedNpcId}|` + activeQuests.map(q => `${q.id}:${q.steps_done}:${(q.assigned_npcs || []).join(',')}`).join('|');
@@ -4634,6 +4648,11 @@
     const allB = [...(data.state.all_buildings || [])];
     if (nb && !allB.some(b => b.id === nb.id)) allB.push(nb);
     document.getElementById('buildCountLbl').textContent = `${built.length}`;
+    const collLbl = document.getElementById('collectionSummaryLbl');
+    if (collLbl) {
+      const achievUnlocked = achievs.filter(a => a.unlocked).length;
+      collLbl.textContent = `${built.length} obras · ${unlockedRelics.length}/8 reliquias · ${achievUnlocked}/8 logros`;
+    }
     document.getElementById('buildStrip').innerHTML = allB.map(b => {
       const isDone = built.includes(b.id);
       const isNext = nb && nb.id === b.id;
@@ -4660,6 +4679,15 @@
   document.querySelectorAll('.act-btn[data-cmd]').forEach(btn => {
     btn.onclick = () => { if (selectedNpcId) sendNpcCmd(selectedNpcId, btn.dataset.cmd); };
   });
+  const orderSel = document.getElementById('orderTaskSelect');
+  if (orderSel) {
+    orderSel.onchange = () => {
+      if (selectedNpcId && orderSel.value) {
+        sendNpcCmd(selectedNpcId, 'assign', orderSel.value);
+      }
+      orderSel.value = '';
+    };
+  }
   document.querySelectorAll('.ord-btn').forEach(btn => {
     btn.onclick = () => { if (selectedNpcId) sendNpcCmd(selectedNpcId, 'assign', btn.dataset.task); };
   });
