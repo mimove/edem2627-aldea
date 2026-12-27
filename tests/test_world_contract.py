@@ -350,6 +350,17 @@ class VillageBehaviorTests(unittest.TestCase):
         wb = boss_snap["state"]["world_boss"]
         self.assertIsNotNone(wb)
         self.assertEqual(wb["kind"], "crystal_dragon")
+        self.assertTrue(wb["face"].startswith("/static/assets/bosses/"))
+        self.assertGreaterEqual(wb["ty"], 7.0)
+        for boss_kind in ("runic_colossus", "abyssal_leviathan", "astral_phoenix", "crystal_dragon"):
+            swapped = asyncio.run(self.world.spawn_boss_endpoint(kind=boss_kind))["state"]["world_boss"]
+            self.assertEqual(swapped["kind"], boss_kind)
+            face_file = ROOT / "frontend" / swapped["face"].removeprefix("/static/")
+            self.assertTrue(face_file.is_file(), f"Missing CC0 boss face sprite: {face_file}")
+        # Calling spawn without kind preserves active alive boss
+        unchanged = asyncio.run(self.world.spawn_boss_endpoint())["state"]["world_boss"]
+        self.assertEqual(unchanged["kind"], "crystal_dragon")
+        wb = unchanged
         hp_total = wb["hp"]
 
         rally_snap = asyncio.run(self.world.rally_boss_endpoint())
@@ -365,6 +376,14 @@ class VillageBehaviorTests(unittest.TestCase):
         self.assertIsNone(self.world.world_boss)
         self.assertEqual(self.world.bosses_defeated, 1)
         self.assertEqual(len(self.world.unlocked_relics), 1)
+        # Verify bosses do NOT auto-spawn during early/frequent ticks and can be dismissed via kind='clear'
+        for _ in range(220):
+            asyncio.run(self.world.step())
+        self.assertIsNone(self.world.world_boss)
+        asyncio.run(self.world.spawn_boss_endpoint(kind="runic_colossus"))
+        self.assertIsNotNone(self.world.world_boss)
+        cleared = asyncio.run(self.world.spawn_boss_endpoint(kind="clear"))
+        self.assertIsNone(cleared["state"]["world_boss"])
         post_boss = self.world.snapshot()
         slayer = next(a for a in post_boss["state"]["achievements"] if a["id"] == "dragon_slayer")
         self.assertTrue(slayer["unlocked"])

@@ -1130,10 +1130,26 @@ body.side-collapsed .hud-side {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 10.2px;
   font-weight: 800;
   color: #ffe4e6;
+}
+.boss-title-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.boss-face-img {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1.5px solid #fb7185;
+  background: rgba(15, 23, 42, 0.9);
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.4);
 }
 .boss-rally-btn {
   background: linear-gradient(135deg, #e11d48, #d97706);
