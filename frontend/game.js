@@ -108,6 +108,29 @@
     chickenB: loadImg('/static/assets/animals/chicken_brown.png'),
     cow: loadImg('/static/assets/animals/cow.png'),
     frog: loadImg('/static/assets/animals/frog.png'),
+
+    // Official CC0 Ninja Adventure Ships, Harbor & Giant Animated Bosses (Pixel-Boy & AAA)
+    shipHull: loadImg('/static/assets/vehicles/boat.png'),
+    shipSail: loadImg('/static/assets/vehicles/sail.png'),
+    harborCrane: loadImg('/static/assets/vehicles/crane.png'),
+    fishNet: loadImg('/static/assets/vehicles/fishnet_full.png'),
+
+    dragonBlueHead: loadImg('/static/assets/bosses/dragon_blue_head.png'),
+    dragonBlueWing: loadImg('/static/assets/bosses/dragon_blue_wing.png'),
+    dragonBlueBody1: loadImg('/static/assets/bosses/dragon_blue_body1.png'),
+    dragonBlueBody2: loadImg('/static/assets/bosses/dragon_blue_body2.png'),
+    dragonBlueEnd: loadImg('/static/assets/bosses/dragon_blue_body_end.png'),
+
+    dragonGreenHead: loadImg('/static/assets/bosses/dragon_green_head.png'),
+    dragonGreenWing: loadImg('/static/assets/bosses/dragon_green_wing.png'),
+    dragonGreenBody1: loadImg('/static/assets/bosses/dragon_green_body1.png'),
+    dragonGreenBody2: loadImg('/static/assets/bosses/dragon_green_body2.png'),
+    dragonGreenEnd: loadImg('/static/assets/bosses/dragon_green_body_end.png'),
+
+    samuraiIdle: loadImg('/static/assets/bosses/samurai_red_idle.png'),
+    samuraiAttack: loadImg('/static/assets/bosses/samurai_red_attack.png'),
+    tenguIdle: loadImg('/static/assets/bosses/tengu_red_idle.png'),
+    tenguAttack: loadImg('/static/assets/bosses/tengu_red_attack.png'),
   };
 
   const DEFAULT_SPRITE_ORDER = ['woman', 'hunter', 'villager3', 'noble', 'villager1', 'princess', 'monk', 'villager4'];
@@ -750,7 +773,12 @@
       }
     }
 
-    // Animated water ripples & gently sailing lagoon rowboat
+    // Check if full Royal Merchant Galleon is sailing on the main lake so the small rowboat docks neatly aside
+    const wideLakes = (layout.water_rects || []).filter(r => (r[2] - r[0]) >= 6 && (r[3] - r[1]) >= 4);
+    const hasGalleon = built.includes('dock') && built.includes('market') && wideLakes.length > 0;
+    if (!hasGalleon) tradeShip.active = false;
+
+    // Animated water ripples & gently sailing lagoon rowboat (offset toward lower cove when Royal Galleon commands the main lake)
     const boat = sites.boat || [30, 19];
     if (IMG.ripples.complete && IMG.ripples.naturalWidth) {
       const rf = Math.floor(t * 5) % 4;
@@ -758,7 +786,7 @@
         bctx.drawImage(IMG.ripples, ((rf + idx) % 4) * 16, 0, 16, 16, Math.round(rx * 16), Math.round(ry * 16), 16, 16);
       });
     }
-    if (IMG.water.complete && IMG.water.naturalWidth) {
+    if (IMG.water.complete && IMG.water.naturalWidth && !hasGalleon) {
       const bob = Math.round(Math.sin(t * 2.3) * 1.4);
       const driftX = built.includes('dock') ? Math.round(Math.cos(t * 0.45) * 15) : Math.round(Math.cos(t * 0.3) * 4);
       const driftY = built.includes('dock') ? Math.round(Math.sin(t * 0.9) * 4) : 0;
@@ -770,96 +798,6 @@
       bctx.ellipse(bxPx + 16, byPx + 12, 15 + Math.sin(t * 4) * 2, 4.5, 0, 0, Math.PI * 2);
       bctx.stroke();
       bctx.drawImage(IMG.water, 26 * 16, 0, 32, 16, bxPx, byPx, 32, 16);
-    }
-
-    // ANNO 1800 / AoE ROYAL MERCHANT TRADE CARAVEL sailing across the largest lake/lagoon once Dock + Market are built!
-    tradeShip.active = false;
-    if (built.includes('dock') && built.includes('market') && (layout.water_rects || []).length) {
-      const bigLake = (layout.water_rects || []).reduce((best, r) => {
-        const area = (r[2] - r[0]) * (r[3] - r[1]);
-        const bArea = (best[2] - best[0]) * (best[3] - best[1]);
-        return area > bArea ? r : best;
-      }, layout.water_rects[0]);
-      const spanW = bigLake[2] - bigLake[0];
-      const spanH = bigLake[3] - bigLake[1];
-      if (spanW >= 6 && spanH >= 5) {
-        if (tradeShip.pause > 0) {
-          tradeShip.pause -= dt;
-        } else {
-          tradeShip.u += tradeShip.dir * dt * 0.055;
-          if (tradeShip.u >= 1) {
-            tradeShip.u = 1;
-            tradeShip.dir = -1;
-            tradeShip.pause = 2.4;
-            const sx = (bigLake[0] + 2.4 + (spanW - 4.8) * tradeShip.u) * TILE;
-            const sy = ((bigLake[1] + bigLake[3]) * 0.5 - 0.6) * TILE;
-            spawnBurst(sx, sy - 8, 'coin', 6);
-          } else if (tradeShip.u <= 0) {
-            tradeShip.u = 0;
-            tradeShip.dir = 1;
-            tradeShip.pause = 2.0;
-          }
-        }
-        const shipX = Math.round((bigLake[0] + 2.4 + (spanW - 4.8) * tradeShip.u) * TILE);
-        const shipY = Math.round(((bigLake[1] + bigLake[3]) * 0.5 - 0.8) * TILE + Math.sin(t * 2.4) * 1.6);
-        tradeShip.px = shipX;
-        tradeShip.py = shipY;
-        tradeShip.active = true;
-        bctx.save();
-        // Foaming water wake & reflection
-        bctx.strokeStyle = 'rgba(224, 242, 254, 0.52)';
-        bctx.lineWidth = 1.1;
-        bctx.beginPath();
-        bctx.ellipse(shipX - tradeShip.dir * 6, shipY + 7, 18 + Math.sin(t * 5) * 2, 5, 0, 0, Math.PI * 2);
-        bctx.stroke();
-
-        bctx.translate(shipX, shipY);
-        bctx.scale(tradeShip.dir, 1);
-        // Carved Oak & Gold Merchant Caravel Hull
-        bctx.fillStyle = '#451a03';
-        bctx.beginPath();
-        bctx.moveTo(-15, 1);
-        bctx.lineTo(16, 1);
-        bctx.lineTo(12, 7);
-        bctx.lineTo(-12, 7);
-        bctx.closePath();
-        bctx.fill();
-        bctx.fillStyle = '#92400e';
-        bctx.fillRect(-13, 1, 26, 3);
-        // Royal 24K Gold Hull Trim & Stern Castle
-        bctx.fillStyle = '#facc15';
-        bctx.fillRect(-14, 2, 28, 1);
-        bctx.fillStyle = '#78350f';
-        bctx.fillRect(-15, -3, 8, 5);
-        bctx.fillStyle = '#fde047';
-        bctx.fillRect(-14, -2, 2, 2);
-        // Cargo Chest on deck
-        bctx.fillStyle = '#d97706';
-        bctx.fillRect(3, -2, 6, 3);
-        bctx.fillStyle = '#fef08a';
-        bctx.fillRect(5, -1, 2, 1);
-        // Tall Wooden Mast, Billowing White-and-Gold Royal Sail & Fluttering Pennant!
-        bctx.fillStyle = '#78350f';
-        bctx.fillRect(-1, -18, 2, 20);
-        const billow = Math.sin(t * 3.2) * 1.5;
-        bctx.fillStyle = '#fffbeb';
-        bctx.beginPath();
-        bctx.moveTo(-7, -15);
-        bctx.quadraticCurveTo(5 + billow, -10, -7, -4);
-        bctx.lineTo(6 + billow, -4);
-        bctx.quadraticCurveTo(10 + billow, -10, 6 + billow, -15);
-        bctx.closePath();
-        bctx.fill();
-        // Golden Royal Crest Stripe on Sail
-        bctx.fillStyle = archAge >= 4 ? '#38bdf8' : '#f59e0b';
-        bctx.fillRect(Math.round(-2 + billow * 0.5), -11, 6, 3);
-        // Red-Gold Masthead Pennant
-        bctx.fillStyle = '#ef4444';
-        bctx.fillRect(-7 - Math.round(Math.abs(billow)), -18, 7, 2.5);
-        bctx.fillStyle = '#facc15';
-        bctx.fillRect(-2, -19, 3, 2);
-        bctx.restore();
-      }
     }
 
     // Plaza Centerpiece Evolves Across Ages: Campfire (Age 1) -> Stone Hearth (Age 2) -> Grand Sparkling Marble Fountain (Age 3+)!
@@ -1522,10 +1460,95 @@
       });
     }
 
-    // NEW LANDMARK: Dock props (fish baskets & barrels by pier)
+    // NEW LANDMARK: Dock props (fish baskets, barrels, Official CC0 Harbor Crane & Fishing Nets!)
     if (built.includes('dock') && sites.dock) {
       addSprite('element', 80, 0, 16, 16, sites.dock[0] - 0.9, sites.dock[1] - 0.4);
       addSprite('foodFish', 0, 0, 16, 16, sites.dock[0] - 0.9, sites.dock[1] - 0.8, 12);
+      if (archAge >= 2) {
+        addSprite('harborCrane', 0, 0, 33, 36, sites.dock[0] - 1.9, sites.dock[1] - 1.5, 34);
+        addSprite('fishNet', 0, 0, 33, 25, sites.dock[0] + 1.9, sites.dock[1] - 0.9, 22);
+      }
+    }
+
+    // OFFICIAL CC0 ROYAL MERCHANT GALLEON (80x32 Hull + 30x43 Mast/Sail + Fluttering Royal Flag + Cargo Chest!)
+    const wideLakes = (layout.water_rects || []).filter(r => (r[2] - r[0]) >= 6 && (r[3] - r[1]) >= 4);
+    if (built.includes('dock') && built.includes('market') && wideLakes.length && IMG.shipHull.complete && IMG.shipHull.naturalWidth) {
+      const bigLake = wideLakes.reduce((best, r) => {
+        const area = (r[2] - r[0]) * (r[3] - r[1]);
+        const bArea = (best[2] - best[0]) * (best[3] - best[1]);
+        return area > bArea ? r : best;
+      }, wideLakes[0]);
+      const spanW = bigLake[2] - bigLake[0];
+      const padTiles = Math.min(3.1, Math.max(2.6, spanW * 0.28));
+      const travelSpan = Math.max(0.4, spanW - padTiles * 2 + 1.0);
+
+      if (tradeShip.pause > 0) {
+        tradeShip.pause -= dt;
+      } else {
+        tradeShip.u += tradeShip.dir * dt * 0.045;
+        if (tradeShip.u >= 1) {
+          tradeShip.u = 1;
+          tradeShip.dir = -1;
+          tradeShip.pause = 2.6;
+          spawnBurst(tradeShip.px || ((bigLake[0] + bigLake[2]) * 0.5 * TILE), (tradeShip.py || ((bigLake[1] + bigLake[3]) * 0.5 * TILE)) - 14, 'coin', 8);
+        } else if (tradeShip.u <= 0) {
+          tradeShip.u = 0;
+          tradeShip.dir = 1;
+          tradeShip.pause = 2.2;
+        }
+      }
+      const shipX = Math.round((bigLake[0] + padTiles + travelSpan * tradeShip.u) * TILE);
+      const shipY = Math.round(((bigLake[1] + bigLake[3] + 1) * 0.5) * TILE + Math.sin(t * 2.1) * 1.5);
+      tradeShip.px = shipX;
+      tradeShip.py = shipY;
+      tradeShip.active = true;
+
+      list.push({
+        sortY: shipY + 14,
+        draw: () => {
+          bctx.save();
+          // Layered foaming water wake rings around the 80px wooden hull
+          bctx.strokeStyle = 'rgba(224, 242, 254, 0.48)';
+          bctx.lineWidth = 1.2;
+          bctx.beginPath();
+          bctx.ellipse(shipX - tradeShip.dir * 8, shipY + 8, 38 + Math.sin(t * 4.5) * 2.5, 9.5, 0, 0, Math.PI * 2);
+          bctx.stroke();
+          if (IMG.ripples.complete && IMG.ripples.naturalWidth) {
+            const rf = Math.floor(t * 6) % 4;
+            bctx.drawImage(IMG.ripples, rf * 16, 0, 16, 16, shipX - tradeShip.dir * 46 - 8, shipY - 3, 16, 16);
+          }
+
+          bctx.translate(shipX, shipY);
+          bctx.scale(tradeShip.dir, 1);
+
+          // 1. Official Pixel-Boy & AAA 80x32 Wooden Galleon Hull (1:1 native pixel resolution!)
+          bctx.drawImage(IMG.shipHull, 0, 0, 80, 32, -40, -14, 80, 32);
+
+          // 2. Authentic Pixel-Art Treasure Chest & Cargo Barrel on the wide wooden deck!
+          if (IMG.element.complete && IMG.element.naturalWidth) {
+            bctx.drawImage(IMG.element, 80, 0, 16, 16, -24, -10, 14, 14);
+          }
+          if (IMG.chest.complete && IMG.chest.naturalWidth) {
+            bctx.drawImage(IMG.chest, 0, 0, 16, 14, -11, -8, 16, 14);
+          }
+
+          // 3. Official Pixel-Boy & AAA 30x43 Tall Mast, Crow's Nest, Rigging & Billowing Sail (1:1 native pixels!)
+          if (IMG.shipSail.complete && IMG.shipSail.naturalWidth) {
+            bctx.drawImage(IMG.shipSail, 0, 0, 30, 43, 2, -46, 30, 43);
+          }
+
+          // 4. Animated 16x16 Royal Pennant Flag fluttering atop the Crow's Nest!
+          const flagSheet = archAge >= 3 ? IMG.flagYellow : IMG.flagRed;
+          if (flagSheet && flagSheet.complete && flagSheet.naturalWidth) {
+            const ff = Math.floor(t * 7.5) % 4;
+            bctx.save();
+            bctx.scale(-1, 1);
+            bctx.drawImage(flagSheet, ff * 16, 0, 16, 16, -6, -57, 16, 16);
+            bctx.restore();
+          }
+          bctx.restore();
+        },
+      });
     }
 
     // NEW LANDMARK: Red Torii Zen Sanctuary!
@@ -1706,30 +1729,23 @@
           bctx.strokeStyle = 'rgba(192, 132, 252, 0.7)';
           bctx.strokeRect(sx + 3, sy + 43, 58, 16);
 
-          // Vertical Astral Leyline Pillar of Light piercing the heavens!
-          const beam = bctx.createLinearGradient(sx + 32, sy + 30, sx + 32, sy - 110);
-          beam.addColorStop(0, 'rgba(192, 132, 252, 0.42)');
-          beam.addColorStop(0.5, 'rgba(34, 211, 238, 0.22)');
-          beam.addColorStop(1, 'rgba(34, 211, 238, 0)');
-          bctx.fillStyle = beam;
-          bctx.fillRect(sx + 25, sy - 110, 14, 142);
+          // Subtle localized crystal halo instead of tall vertical beam
+          const halo = bctx.createRadialGradient(sx + 32, sy + 10, 2, sx + 32, sy + 10, 22);
+          halo.addColorStop(0, 'rgba(192, 132, 252, 0.30)');
+          halo.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          bctx.fillStyle = halo;
+          bctx.beginPath();
+          bctx.arc(sx + 32, sy + 10, 22, 0, Math.PI * 2);
+          bctx.fill();
 
           if (IMG.towers.complete && IMG.towers.naturalWidth) {
             bctx.drawImage(IMG.towers, 288, 0, 32, 32, sx + 16, sy + 20, 32, 32);
-            const hover = Math.round(Math.sin(t * 4.2) * 3.5);
+            const hover = Math.round(Math.sin(t * 2.8) * 2.0);
             bctx.drawImage(IMG.towers, 288, 32, 32, 32, sx + 16, sy - 8 + hover, 32, 32);
           }
           if (IMG.house.complete && IMG.house.naturalWidth) {
             bctx.drawImage(IMG.house, 48, 240, 32, 32, sx - 6, sy + 32, 22, 22);
             bctx.drawImage(IMG.house, 48, 240, 32, 32, sx + 48, sy + 32, 22, 22);
-          }
-          // 6 Orbiting Glowing Cosmic Runes circling the Spire!
-          for (let ri = 0; ri < 6; ri++) {
-            const ang = t * 2.8 + (ri / 6) * Math.PI * 2;
-            const rx = sx + 32 + Math.cos(ang) * 24;
-            const ry = sy + 18 + Math.sin(ang) * 8;
-            bctx.fillStyle = ri % 2 === 0 ? '#67e8f9' : '#f0abfc';
-            bctx.fillRect(Math.round(rx - 1.5), Math.round(ry - 1.5), 3, 3);
           }
           bctx.restore();
         },
@@ -1829,33 +1845,27 @@
       });
     }
 
-    // ACTIVE OPEN-WORLD QUEST BEACONS (Pulsing RPG Rings & Shimmering Pillars on the Map!)
+    // ACTIVE OPEN-WORLD QUEST MARKERS (Subtle ground ring on map — full details on hover or sidebar!)
     activeQuests.forEach(q => {
       list.push({
         sortY: (q.ty + 0.6) * TILE,
         draw: () => {
           const qx = Math.round(q.tx * TILE), qy = Math.round(q.ty * TILE);
-          const pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
+          const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
           bctx.save();
           bctx.strokeStyle = q.elite
-            ? `rgba(251, 191, 36, ${0.55 + 0.35 * pulse})`
-            : `rgba(52, 211, 153, ${0.5 + 0.35 * pulse})`;
-          bctx.lineWidth = 1.5;
+            ? `rgba(251, 191, 36, ${0.32 + 0.24 * pulse})`
+            : `rgba(52, 211, 153, ${0.28 + 0.22 * pulse})`;
+          bctx.lineWidth = 1.2;
           bctx.beginPath();
-          bctx.ellipse(qx, qy + 4, 14 + pulse * 4, 6 + pulse * 1.8, 0, 0, Math.PI * 2);
+          bctx.ellipse(qx, qy + 4, 11 + pulse * 2.5, 5 + pulse * 1.0, 0, 0, Math.PI * 2);
           bctx.stroke();
-
-          const colGrad = bctx.createLinearGradient(qx, qy + 4, qx, qy - 54);
-          colGrad.addColorStop(0, q.elite ? 'rgba(251, 191, 36, 0.32)' : 'rgba(52, 211, 153, 0.28)');
-          colGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
-          bctx.fillStyle = colGrad;
-          bctx.fillRect(qx - 5, qy - 54, 10, 58);
 
           if (q.steps_done > 0 && q.steps_needed > 1) {
             bctx.strokeStyle = '#fde047';
-            bctx.lineWidth = 2;
+            bctx.lineWidth = 1.8;
             bctx.beginPath();
-            bctx.arc(qx, qy - 12, 8, -Math.PI / 2, -Math.PI / 2 + (q.steps_done / q.steps_needed) * Math.PI * 2);
+            bctx.arc(qx, qy - 10, 7, -Math.PI / 2, -Math.PI / 2 + (q.steps_done / q.steps_needed) * Math.PI * 2);
             bctx.stroke();
           }
           bctx.restore();
@@ -1863,164 +1873,123 @@
       });
     });
 
-    // FLOATING LEGENDARY RELIC PEDESTALS displayed around the Wonder / Central Plaza!
-    const unlockedRelics = state.unlocked_relics || [];
-    if (unlockedRelics.length > 0) {
-      const relicCenter = (built.includes('wonder') && sites.wonder)
-        ? [sites.wonder[0] + 2.0, sites.wonder[1] + 3.8]
-        : (layout.tile_nodes?.hub || [19.5, 10.8]);
-      unlockedRelics.slice(0, 8).forEach((rid, rIdx) => {
-        const ang = (rIdx / Math.max(3, unlockedRelics.length)) * Math.PI * 2;
-        const rxT = relicCenter[0] + Math.cos(ang) * 2.5;
-        const ryT = relicCenter[1] + Math.sin(ang) * 1.15;
-        list.push({
-          sortY: ryT * TILE + 4,
-          draw: () => {
-            const px = Math.round(rxT * TILE), py = Math.round(ryT * TILE);
-            const bob = Math.sin(t * 3.2 + rIdx) * 2;
-            bctx.save();
-            bctx.fillStyle = '#475569';
-            bctx.fillRect(px - 3, py, 6, 5);
-            bctx.fillStyle = '#cbd5e1';
-            bctx.fillRect(px - 4, py - 1, 8, 2);
-            drawPixelGoldCoin(bctx, px, py - 5 + bob, 3.0, t * 2.5 + rIdx);
-            bctx.restore();
-          },
-        });
-      });
-    }
-
-    // EPIC COOPERATIVE WORLD BOSS ENCOUNTER ON THE FRONTIER (Crystal Dragon, Runic Colossus, Sea Leviathan, Solar Phoenix!)
+    // EPIC COOPERATIVE WORLD BOSS ENCOUNTER — OFFICIAL CC0 PIXEL-BOY & AAA GIANT ANIMATED BOSSES!
     const wb = state.world_boss;
     if (wb && wb.hp > 0) {
       lastBossPos = { x: wb.tx * TILE, y: wb.ty * TILE };
       list.push({
-        sortY: (wb.ty + 0.8) * TILE,
+        sortY: (wb.ty + 0.9) * TILE,
         draw: () => {
           const bx = Math.round(wb.tx * TILE), by = Math.round(wb.ty * TILE);
-          const pulse = 0.5 + 0.5 * Math.sin(t * 5.2);
-          const hover = Math.round(Math.sin(t * 3.6) * 3.5);
+          const pulse = 0.5 + 0.5 * Math.sin(t * 5.0);
           bctx.save();
+          bctx.imageSmoothingEnabled = false;
 
-          // Dramatic Boss Raid Arena Ring & Shadow
-          bctx.strokeStyle = `rgba(244, 63, 94, ${0.55 + 0.4 * pulse})`;
-          bctx.lineWidth = 2;
+          // Subtle Pixel-Art Boss Raid Arena Aura & Ground Shadow
+          bctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
           bctx.beginPath();
-          bctx.ellipse(bx, by + 5, 22 + pulse * 4, 9 + pulse * 2, 0, 0, Math.PI * 2);
-          bctx.stroke();
-          bctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
-          bctx.beginPath();
-          bctx.ellipse(bx, by + 5, 16, 6, 0, 0, Math.PI * 2);
+          bctx.ellipse(bx, by + 3, 24, 8, 0, 0, Math.PI * 2);
           bctx.fill();
+          bctx.strokeStyle = `rgba(251, 113, 133, ${0.48 + 0.38 * pulse})`;
+          bctx.lineWidth = 1.6;
+          bctx.beginPath();
+          bctx.ellipse(bx, by + 3, 28 + pulse * 3, 10 + pulse * 1.5, 0, 0, Math.PI * 2);
+          bctx.stroke();
+
+          let barTopY = by - 66;
 
           if (wb.kind === 'runic_colossus') {
-            // Towering Ancient Cyclops Stone Colossus + Levitating Runic Stone Fists!
-            if (IMG.house.complete && IMG.house.naturalWidth) {
-              bctx.drawImage(IMG.house, 16, 240, 32, 48, bx - 17, by - 46 + Math.round(hover * 0.4), 34, 50);
+            // OFFICIAL CC0 GiantRedSamurai (6-frame 96x48 Idle + periodic 4-frame 96x96 Sweeping Dual-Katana Slash!)
+            const cycle = t % 3.6;
+            if (cycle > 2.8 && IMG.samuraiAttack.complete && IMG.samuraiAttack.naturalWidth) {
+              const af = Math.min(3, Math.floor(((cycle - 2.8) / 0.8) * 4));
+              bctx.drawImage(IMG.samuraiAttack, af * 96, 0, 96, 96, bx - 48, by - 66, 96, 96);
+            } else if (IMG.samuraiIdle.complete && IMG.samuraiIdle.naturalWidth) {
+              const f = Math.floor(t * 7) % 6;
+              bctx.drawImage(IMG.samuraiIdle, f * 96, 0, 96, 48, bx - 48, by - 42, 96, 48);
             }
-            const fistL = Math.round(Math.sin(t * 4.5) * 4);
-            const fistR = Math.round(Math.cos(t * 4.5) * 4);
-            bctx.fillStyle = '#475569';
-            bctx.fillRect(bx - 25, by - 24 + fistL, 9, 10);
-            bctx.fillRect(bx + 16, by - 24 + fistR, 9, 10);
-            bctx.fillStyle = '#38bdf8';
-            bctx.fillRect(bx - 22, by - 21 + fistL, 3, 4);
-            bctx.fillRect(bx + 19, by - 21 + fistR, 3, 4);
-            // Glowing Cyclops Rune Eye
-            bctx.fillStyle = '#67e8f9';
-            bctx.fillRect(bx - 2, by - 31 + Math.round(hover * 0.4), 4, 3);
-          } else if (wb.kind === 'abyssal_leviathan') {
-            // Coiled Emerald-and-Gold Mythic Sea Dragon Leviathan!
-            for (let si = 3; si >= 0; si--) {
-              const sx = bx + Math.round(Math.sin(t * 4 + si * 0.9) * (6 + si * 2));
-              const sy = by - 6 - si * 7 + Math.round(hover * 0.5);
-              bctx.fillStyle = '#064e3b';
-              bctx.beginPath();
-              bctx.arc(sx, sy, 8 - si * 0.8, 0, Math.PI * 2);
-              bctx.fill();
-              bctx.fillStyle = si % 2 === 0 ? '#10b981' : '#34d399';
-              bctx.beginPath();
-              bctx.arc(sx, sy - 1, 6.5 - si * 0.7, 0, Math.PI * 2);
-              bctx.fill();
-              bctx.fillStyle = '#facc15';
-              bctx.fillRect(sx - 2, sy - 8 + si, 4, 3);
+            barTopY = by - 54;
+          } else if (wb.kind === 'astral_phoenix') {
+            // OFFICIAL CC0 TenguRed (6-frame 82x82 Winged Idle + periodic 15-frame 82x82 Aerial Wing-Storm Attack!)
+            const cycle = t % 4.4;
+            if (cycle > 2.6 && IMG.tenguAttack.complete && IMG.tenguAttack.naturalWidth) {
+              const af = Math.min(14, Math.floor(((cycle - 2.6) / 1.8) * 15));
+              bctx.drawImage(IMG.tenguAttack, af * 82, 0, 82, 82, bx - 41, by - 56, 82, 82);
+            } else if (IMG.tenguIdle.complete && IMG.tenguIdle.naturalWidth) {
+              const f = Math.floor(t * 7.5) % 6;
+              bctx.drawImage(IMG.tenguIdle, f * 82, 0, 82, 82, bx - 41, by - 56, 82, 82);
             }
-            // Crowned Leviathan Head & Glowing Golden Eyes
-            const hx = bx + Math.round(Math.sin(t * 4) * 4), hy = by - 34 + Math.round(hover * 0.5);
-            bctx.fillStyle = '#059669';
-            bctx.fillRect(hx - 8, hy - 5, 16, 11);
-            bctx.fillStyle = '#facc15';
-            bctx.fillRect(hx - 6, hy - 9, 3, 4);
-            bctx.fillRect(hx - 1, hy - 11, 3, 6);
-            bctx.fillRect(hx + 4, hy - 9, 3, 4);
-            bctx.fillStyle = '#fef08a';
-            bctx.fillRect(hx - 5, hy - 2, 3, 2);
-            bctx.fillRect(hx + 2, hy - 2, 3, 2);
+            barTopY = by - 64;
           } else {
-            // Crystal Elder Dragon ('crystal_dragon') or Blazing Solar Phoenix ('astral_phoenix') with Dynamic Flapping Wings!
-            const isPhoenix = wb.kind === 'astral_phoenix';
-            const cDark = isPhoenix ? '#7c2d12' : '#881337';
-            const cMain = isPhoenix ? '#f59e0b' : '#e11d48';
-            const cAccent = isPhoenix ? '#fef08a' : '#facc15';
-            const cGlow = isPhoenix ? '#38bdf8' : '#f0abfc';
-            const wingY = Math.round(Math.sin(t * 8.5) * 9);
-            const dy = by - 22 + hover;
+            // OFFICIAL CC0 Articulated Giant Dragon: DragonBlue ('crystal_dragon') or DragonGreen ('abyssal_leviathan')!
+            const isGreen = wb.kind === 'abyssal_leviathan';
+            const headImg = isGreen ? IMG.dragonGreenHead : IMG.dragonBlueHead;
+            const wingImg = isGreen ? IMG.dragonGreenWing : IMG.dragonBlueWing;
+            const b1Img = isGreen ? IMG.dragonGreenBody1 : IMG.dragonBlueBody1;
+            const b2Img = isGreen ? IMG.dragonGreenBody2 : IMG.dragonBlueBody2;
+            const endImg = isGreen ? IMG.dragonGreenEnd : IMG.dragonBlueEnd;
 
-            // Flapping Left & Right Pixel Wings
-            [-1, 1].forEach(side => {
-              bctx.fillStyle = cDark;
-              bctx.beginPath();
-              bctx.moveTo(bx + side * 6, dy - 4);
-              bctx.lineTo(bx + side * 26, dy - 14 + wingY);
-              bctx.lineTo(bx + side * 21, dy + 3 + Math.round(wingY * 0.5));
-              bctx.lineTo(bx + side * 8, dy + 4);
-              bctx.closePath();
-              bctx.fill();
-              bctx.fillStyle = cMain;
-              bctx.beginPath();
-              bctx.moveTo(bx + side * 6, dy - 3);
-              bctx.lineTo(bx + side * 23, dy - 11 + wingY);
-              bctx.lineTo(bx + side * 18, dy + 1 + Math.round(wingY * 0.5));
-              bctx.closePath();
-              bctx.fill();
-              bctx.fillStyle = cAccent;
-              bctx.fillRect(bx + side * 22 - 1, dy - 12 + wingY, 3, 3);
+            const hover = Math.sin(t * 3.6) * 3.0;
+            const flap = Math.sin(t * 5.6) * 0.20;
+
+            // 1. Tail Spike (29x40) pivoting from cream ball-joint (14, 10) behind lower blue orb (exact Preview.png!)
+            if (endImg.complete && endImg.naturalWidth) {
+              const tailSway = Math.sin(t * 3.6 - 1.85) * 3.8;
+              bctx.save();
+              bctx.translate(Math.round(bx - 31 + tailSway), Math.round(by - 3 + hover * 0.4));
+              bctx.rotate(1.12);
+              bctx.drawImage(endImg, 0, 0, 29, 40, -14, -10, 29, 40);
+              bctx.restore();
+            }
+
+            // 2. Lower 3 Articulated Serpentine Body Segments (31x27 each) curving up toward the wings
+            const lowerSegs = [
+              [b2Img, -26, -8, 1.45],
+              [b1Img, -19, -15, 1.05],
+              [b2Img, -12, -22, 0.65],
+            ];
+            lowerSegs.forEach(([sImg, ox, oy, lag]) => {
+              if (sImg.complete && sImg.naturalWidth) {
+                const sx = Math.round(bx + ox + Math.sin(t * 3.6 - lag) * 3.0);
+                const sy = Math.round(by + oy + hover * 0.7);
+                bctx.drawImage(sImg, 0, 0, 31, 27, sx - 15, sy - 13, 31, 27);
+              }
             });
 
-            // Armored Torso & Golden Chest Scales
-            bctx.fillStyle = cDark;
-            bctx.fillRect(bx - 8, dy - 8, 16, 18);
-            bctx.fillStyle = cMain;
-            bctx.fillRect(bx - 7, dy - 7, 14, 15);
-            bctx.fillStyle = cAccent;
-            for (let sy = -4; sy <= 4; sy += 4) bctx.fillRect(bx - 4, dy + sy, 8, 2);
-
-            // Horned Dragon / Crested Phoenix Head & Glowing Eyes
-            bctx.fillStyle = cDark;
-            bctx.fillRect(bx - 7, dy - 17, 14, 10);
-            bctx.fillStyle = cMain;
-            bctx.fillRect(bx - 6, dy - 16, 12, 8);
-            bctx.fillStyle = cAccent;
-            bctx.fillRect(bx - 7, dy - 22, 3, 5);
-            bctx.fillRect(bx + 4, dy - 22, 3, 5);
-            if (isPhoenix) bctx.fillRect(bx - 1, dy - 24, 3, 7);
-            bctx.fillStyle = '#fffbeb';
-            bctx.fillRect(bx - 4, dy - 13, 3, 2);
-            bctx.fillRect(bx + 2, dy - 13, 3, 2);
-
-            // Orbiting Ember / Crystal Orbs
-            for (let oi = 0; oi < 4; oi++) {
-              const oa = t * 3.5 + oi * (Math.PI / 2);
-              const ox = bx + Math.cos(oa) * 20;
-              const oy = dy + 4 + Math.sin(oa) * 7;
-              bctx.fillStyle = oi % 2 === 0 ? cAccent : cGlow;
-              bctx.fillRect(Math.round(ox - 1.5), Math.round(oy - 1.5), 3, 3);
+            // 3. Twin Giant 57x57 Articulated Wings pivoting from shoulder ball-joints (7, 46)!
+            if (wingImg.complete && wingImg.naturalWidth) {
+              [-1, 1].forEach(side => {
+                bctx.save();
+                bctx.translate(Math.round(bx + side * 8), Math.round(by - 28 + hover));
+                bctx.scale(side, 1);
+                bctx.rotate(flap);
+                bctx.drawImage(wingImg, 0, 0, 57, 57, -7, -46, 57, 57);
+                bctx.restore();
+              });
             }
+
+            // 4. Upper Cream Shoulder Segment (31x27) in front of wing roots & tucked behind the horned head!
+            if (b1Img.complete && b1Img.naturalWidth) {
+              const sx = Math.round(bx - 5 + Math.sin(t * 3.6 - 0.3) * 1.8);
+              const sy = Math.round(by - 28 + hover * 0.85);
+              bctx.drawImage(b1Img, 0, 0, 31, 27, sx - 15, sy - 13, 31, 27);
+            }
+
+            // 5. Horned 44x46 Dragon Head in front of shoulders & wings!
+            if (headImg.complete && headImg.naturalWidth) {
+              bctx.drawImage(
+                headImg, 0, 0, 44, 46,
+                Math.round(bx - 21 + Math.sin(t * 3.6) * 1.5),
+                Math.round(by - 51 + hover),
+                44, 46
+              );
+            }
+            barTopY = Math.round(by - 75 + hover * 0.5);
           }
 
           // Crisp Overhead Pixel Boss HP Bar!
-          const barW = 36, barX = bx - 18, barY = by - 52 + Math.round(hover * 0.3);
-          bctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+          const barW = 44, barX = bx - 22, barY = barTopY;
+          bctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
           bctx.fillRect(barX - 1, barY - 1, barW + 2, 6);
           bctx.fillStyle = '#e11d48';
           bctx.fillRect(barX, barY, Math.round(barW * Math.max(0, wb.hp / Math.max(1, wb.max_hp))), 4);
@@ -2147,20 +2116,14 @@
       addSprite('chest', 16, 0, 16, 14, hub[0] - 1.4, hub[1] - 0.2, 14);
     }
 
-    // Interactive Clickable Map Discoveries (Chests, Wild Honey, Golden Fish Schools!)
+    // Interactive Clickable Map Discoveries (Chests, Wild Honey, Golden Fish Schools — clean organic pixel sprites!)
     (state.map_bonuses || []).forEach(mb => {
       list.push({
         sortY: (mb.ty + 0.8) * TILE,
         draw: () => {
           const bx = Math.round(mb.tx * TILE), by = Math.round(mb.ty * TILE);
-          const bob = Math.round(Math.sin(t * 5.2 + mb.tx) * 2);
+          const bob = Math.round(Math.sin(t * 3.6 + mb.tx) * 1.5);
           bctx.save();
-          if (IMG.aura.complete && IMG.aura.naturalWidth) {
-            const af = Math.floor(t * 9) % 6;
-            bctx.globalAlpha = 0.72;
-            bctx.drawImage(IMG.aura, af * 32, 0, 32, 32, bx - 16, by - 18, 32, 32);
-            bctx.globalAlpha = 1;
-          }
           if (mb.kind === 'meteorite') {
             bctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
             bctx.beginPath();
@@ -2387,12 +2350,11 @@
 
     if (sm.moving) {
       sm.phase += dt * (npc.boost_ticks > 0 ? 13.0 : 8.8);
-      if ((npc.rank_tier || 0) >= 4) {
+      if ((npc.rank_tier || 0) >= 5) {
         sm.stepSparkle += dt;
-        const interval = (npc.rank_tier || 0) >= 6 ? 0.14 : 0.28;
-        if (sm.stepSparkle > interval) {
+        if (sm.stepSparkle > 1.2) {
           sm.stepSparkle = 0;
-          spawnBurst(sm.x, sm.y - 1, (npc.rank_tier || 0) >= 6 ? 'portal' : 'gold', 1);
+          spawnBurst(sm.x, sm.y - 1, 'gold', 1);
         }
       }
     }
@@ -2641,18 +2603,6 @@
       bctx.fillRect(px + 1, bookY + 1, 3, 3);
       bctx.fillStyle = '#38bdf8';
       bctx.fillRect(px - 1, bookY - 2, 2, 2);
-    }
-
-    // Tier 5 (Campeón Mítico) & Tier 6 (Arconte Astral) Orbiting Arcane Wisps!
-    if ((npc.rank_tier || 0) >= 5) {
-      const orbCount = (npc.rank_tier || 0) >= 6 ? 3 : 2;
-      for (let oi = 0; oi < orbCount; oi++) {
-        const ang = t * 3.4 + (oi / orbCount) * Math.PI * 2 + idx;
-        const ox = px + Math.cos(ang) * 11;
-        const oy = py - 8 + Math.sin(ang) * 4;
-        bctx.fillStyle = oi % 2 === 0 ? '#67e8f9' : '#fde047';
-        bctx.fillRect(Math.round(ox - 1), Math.round(oy - 1), 2.5, 2.5);
-      }
     }
 
     if (npc.working && npc.action_progress > 0) {
@@ -3368,33 +3318,31 @@
       bctx.restore();
     }
 
-    // CIVILIZATION VI GOLDEN AGE CREPUSCULAR SUNBEAMS & IMPERIAL MOTES!
-    if (state.golden_age?.active || techs.includes('solar_ascension') || eraTier >= 8) {
-      if (state.golden_age?.active) {
-        bctx.save();
-        for (let bi = 0; bi < 4; bi++) {
-          const bx0 = 80 + bi * 280 + Math.sin(t * 0.35 + bi) * 35;
-          const beamG = bctx.createLinearGradient(bx0, 0, bx0 + 180, VH * 0.78);
-          beamG.addColorStop(0, 'rgba(254, 240, 138, 0.14)');
-          beamG.addColorStop(0.55, 'rgba(251, 191, 36, 0.06)');
-          beamG.addColorStop(1, 'rgba(251, 191, 36, 0)');
-          bctx.fillStyle = beamG;
-          bctx.beginPath();
-          bctx.moveTo(bx0 - 38, 0);
-          bctx.lineTo(bx0 + 42, 0);
-          bctx.lineTo(bx0 + 240, VH * 0.8);
-          bctx.lineTo(bx0 + 120, VH * 0.8);
-          bctx.closePath();
-          bctx.fill();
-        }
-        bctx.restore();
+    // CIVILIZATION VI GOLDEN AGE CREPUSCULAR SUNBEAMS (only during active temporary Golden Age!)
+    if (state.golden_age?.active) {
+      bctx.save();
+      for (let bi = 0; bi < 3; bi++) {
+        const bx0 = 120 + bi * 340 + Math.sin(t * 0.3 + bi) * 28;
+        const beamG = bctx.createLinearGradient(bx0, 0, bx0 + 170, VH * 0.72);
+        beamG.addColorStop(0, 'rgba(254, 240, 138, 0.10)');
+        beamG.addColorStop(0.55, 'rgba(251, 191, 36, 0.04)');
+        beamG.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        bctx.fillStyle = beamG;
+        bctx.beginPath();
+        bctx.moveTo(bx0 - 34, 0);
+        bctx.lineTo(bx0 + 36, 0);
+        bctx.lineTo(bx0 + 215, VH * 0.75);
+        bctx.lineTo(bx0 + 110, VH * 0.75);
+        bctx.closePath();
+        bctx.fill();
       }
-      for (let gi = 0; gi < 26; gi++) {
-        const gx = ((gi * 131 + Math.sin(t * 0.9 + gi) * 26) % VW + VW) % VW;
-        const gy = ((VH - ((t * 16 + gi * 47) % VH)) + VH) % VH;
-        bctx.fillStyle = gi % 3 === 0 ? 'rgba(103, 232, 249, 0.75)' : 'rgba(253, 224, 71, 0.85)';
+      for (let gi = 0; gi < 8; gi++) {
+        const gx = ((gi * 157 + Math.sin(t * 0.7 + gi) * 22) % VW + VW) % VW;
+        const gy = ((VH - ((t * 13 + gi * 67) % VH)) + VH) % VH;
+        bctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
         bctx.fillRect(Math.round(gx), Math.round(gy), 2, 2);
       }
+      bctx.restore();
     }
   }
 
@@ -3588,17 +3536,17 @@
       }
     }
     (st.map_bonuses || []).forEach(mb => {
-      signs.push({ label: mb.label, tx: mb.tx, ty: mb.ty - 1.5, r: 2.6, gold: true, bonusId: mb.id, always: true });
+      signs.push({ label: mb.label, sub: 'Clic para recoger', tx: mb.tx, ty: mb.ty - 1.5, r: 2.8, gold: true, bonusId: mb.id });
     });
     if (st.world_boss && st.world_boss.hp > 0) {
       const wb = st.world_boss;
-      const bHeroes = (wb.assigned_npcs && wb.assigned_npcs.length) ? ` · ⚔️${wb.assigned_npcs.join(',')}` : ' · ¡CLIC CONVOCAR!';
+      const bHeroes = (wb.assigned_npcs && wb.assigned_npcs.length) ? `⚔️ ${wb.assigned_npcs.join(', ')} · ` : '¡Clic para convocar! · ';
       signs.push({
-        label: `${wb.icon} ${wb.name} (♥ ${wb.hp}/${wb.max_hp})${bHeroes}`,
-        sub: wb.reward_summary,
+        label: `${wb.icon} ${wb.name} (♥ ${wb.hp}/${wb.max_hp})`,
+        sub: `${bHeroes}${wb.reward_summary}`,
         tx: wb.tx,
-        ty: wb.ty - 3.6,
-        r: 3.8,
+        ty: wb.ty - 5.1,
+        r: 4.2,
         crimson: true,
         boss: true,
         always: true,
@@ -3611,11 +3559,10 @@
         sub: `${q.reward_summary}`,
         tx: q.tx,
         ty: q.ty - 1.9,
-        r: 3.2,
+        r: 3.4,
         gold: Boolean(q.elite),
         cyan: !q.elite,
         questId: q.id,
-        always: true,
       });
     });
 
@@ -3732,6 +3679,7 @@
         : n.current_action === 'trade' ? '🪙'
         : (n.boost_ticks > 0 ? '⚡' : (n.slow ? '😩' : '')));
 
+      const showBubble = Boolean(n.working || isSel || isHovNpc || n.boost_ticks > 0 || n.slow || festNote);
       if (n.speech_ticks > 0 && n.speech && (isSel || isForeign || st.weather === 'festival')) {
         ctx.font = '700 10.5px -apple-system, sans-serif';
         const sw = ctx.measureText(n.speech).width + 13;
@@ -3744,7 +3692,7 @@
         ctx.stroke();
         ctx.fillStyle = '#0f172a';
         ctx.fillText(n.speech, sx, headY - 12.5);
-      } else if (actEmoji) {
+      } else if (actEmoji && showBubble) {
         ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
         ctx.lineWidth = 1;
@@ -4184,10 +4132,7 @@
     const qDone = Number(data.state.quests_completed) || 0;
     if (prevQuestsDone !== null && qDone > prevQuestsDone) {
       const hubPos = layout?.tile_nodes?.hub || [19.5, 10.6];
-      ringBursts.push({ x: hubPos[0] * TILE, y: hubPos[1] * TILE, t: 0, dur: 0.9 });
-      spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'coin', 16);
-      spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'gold', 22);
-      SFX.treasure();
+      spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'gold', 8);
     }
     prevQuestsDone = qDone;
 
@@ -4280,7 +4225,7 @@
       gaPill.classList.toggle('active', Boolean(ga.active));
       if (ga.active) {
         gaText.textContent = '🌟 ¡EDAD DE ORO ×1.5!';
-        gaFill.style.width = `${Math.min(100, Math.round((ga.ticks_left / 320) * 100))}%`;
+        gaFill.style.width = `${Math.min(100, Math.round((ga.ticks_left / 180) * 100))}%`;
         if (!prevGoldenActive) {
           const hubPos = layout?.tile_nodes?.hub || [19.5, 10.6];
           spawnBurst(hubPos[0] * TILE, hubPos[1] * TILE, 'coin', 22);
@@ -4584,10 +4529,20 @@
           const bHeroes = (liveBoss.assigned_npcs && liveBoss.assigned_npcs.length)
             ? `⚔️ ${escapeHtml(liveBoss.assigned_npcs.join(', '))}`
             : 'Sin héroes aún';
+          const bossFaceMap = {
+            crystal_dragon: '/static/assets/bosses/dragon_blue_face.png',
+            runic_colossus: '/static/assets/bosses/samurai_red_face.png',
+            abyssal_leviathan: '/static/assets/bosses/dragon_green_face.png',
+            astral_phoenix: '/static/assets/bosses/tengu_red_face.png',
+          };
+          const faceUrl = liveBoss.face || bossFaceMap[liveBoss.kind] || '/static/assets/bosses/dragon_blue_face.png';
           bossCardEl.className = 'boss-raid-card';
           bossCardEl.innerHTML = `
             <div class="boss-head-row">
-              <span>${escapeHtml(liveBoss.icon)} ${escapeHtml(liveBoss.name)} <small style="color:#fda4af">(♥ ${liveBoss.hp}/${liveBoss.max_hp})</small></span>
+              <div class="boss-title-left">
+                <img class="boss-face-img" src="${escapeHtml(faceUrl)}" alt="" />
+                <span>${escapeHtml(liveBoss.name)} <small style="color:#fda4af">(♥ ${liveBoss.hp}/${liveBoss.max_hp})</small></span>
+              </div>
               <button class="boss-rally-btn" id="btnRallyBossNow" type="button">📯 ¡Convocar!</button>
             </div>
             <div class="quest-desc">${escapeHtml(liveBoss.desc || '')}</div>
